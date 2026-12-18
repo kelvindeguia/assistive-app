@@ -1,0 +1,49 @@
+{
+  "name": "quick-apps",
+  "version": "1.0.0",
+  "description": "A floating launcher for Windows desktop apps",
+  "main": "src/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "build:helper": "node scripts/build-helper.js",
+    "dist:win": "npm run build:helper && electron-builder --win nsis --x64",
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/renderer.js && node --check scripts/build-helper.js"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.quickapps.assistant",
+    "productName": "Quick Apps",
+    "artifactName": "Quick-Apps-Setup-${version}-${arch}.${ext}",
+    "files": [
+      "src/**/*",
+      "build/icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "build/window-helper.exe",
+        "to": "window-helper.exe"
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "signExecutable": false,
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "script": "build/installer.nsi",
+      "installerIcon": "build/icon.ico",
+      "oneClick": false,
+      "perMachine": false,
+      "installerLanguages": ["en_US"],
+      "packElevateHelper": false,
+      "differentialPackage": false,
+      "useZip": true
+    }
+  }
+}

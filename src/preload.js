@@ -1,0 +1,14 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('quickApps', {
+  getState: () => ipcRenderer.invoke('apps:state'),
+  getRunning: () => ipcRenderer.invoke('apps:running'),
+  getInstalled: () => ipcRenderer.invoke('apps:installed'),
+  browse: () => ipcRenderer.invoke('apps:browse'),
+  saveApp: (entry) => ipcRenderer.invoke('apps:save', entry),
+  removeApp: (id) => ipcRenderer.invoke('apps:remove', id),
+  appAction: (id, action) => ipcRenderer.invoke('apps:action', id, action),
+  saveAppearance: (settings) => ipcRenderer.invoke('panel:appearance', settings),
+  minimize: () => ipcRenderer.invoke('panel:minimize'),
+  close: () => ipcRenderer.invoke('panel:close'),
+});
