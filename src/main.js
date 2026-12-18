@@ -7,7 +7,7 @@ const { promisify } = require('node:util');
 
 const exec = promisify(execFile);
 const isWindows = process.platform === 'win32';
-const defaults = { theme: 'dark', accent: '#84e9bd', opacity: 100, material: 'glass' };
+const defaults = { theme: 'dark', accent: '#84e9bd', opacity: 100, hoverOpacity: true, material: 'glass' };
 const icons = new Map();
 const busy = new Set();
 let panel;
@@ -76,8 +76,9 @@ function normalizePreferences(candidate = {}) {
     theme: ['dark', 'light'].includes(candidate.theme) ? candidate.theme : defaults.theme,
     accent: /^#[0-9a-f]{6}$/i.test(candidate.accent) ? candidate.accent : defaults.accent,
     opacity: Number.isFinite(candidate.opacity)
-      ? Math.round(Math.min(100, Math.max(40, candidate.opacity)))
+      ? Math.round(Math.min(100, Math.max(20, candidate.opacity)))
       : defaults.opacity,
+    hoverOpacity: typeof candidate.hoverOpacity === 'boolean' ? candidate.hoverOpacity : defaults.hoverOpacity,
     material: ['glass', 'normal'].includes(candidate.material) ? candidate.material : defaults.material,
   };
 }
@@ -98,13 +99,6 @@ function loadConfig() {
     if (error.code !== 'ENOENT') throw error;
     save({ entries: seedEntries(), settings: { ...defaults } });
     return config;
-  }
-}
-
-function applyAppearance(settings) {
-  if (isWindows) {
-    panel.setBackgroundMaterial(settings.material === 'glass' && settings.opacity === 100 ? 'acrylic' : 'none');
-    panel.setOpacity(settings.opacity / 100);
   }
 }
 
@@ -136,8 +130,10 @@ async function getState() {
   const snapshot = config;
   return {
     settings: snapshot.settings,
-    entries: await Promise.all(snapshot.entries.map(async (entry) =>
-      ({ ...entry, icon: await appIcon(entry.target) }))),
+    entries: await Promise.all(snapshot.entries.map(async (entry) => ({
+      ...entry,
+      icon: await appIcon(entry.file) || await appIcon(entry.target),
+    }))),
   };
 }
 
@@ -246,7 +242,6 @@ function registerHandlers() {
   handle('panel:appearance', (candidate) => {
     const settings = normalizePreferences(candidate);
     save({ ...config, settings });
-    applyAppearance(settings);
     return settings;
   });
   handle('panel:minimize', () => panel.minimize());
@@ -268,14 +263,16 @@ if (!app.requestSingleInstanceLock()) {
     fs.mkdirSync(path.dirname(configPath), { recursive: true });
     config = loadConfig();
     panel = new BrowserWindow({
-      width: 410,
-      height: 570,
-      minWidth: 350,
-      minHeight: 430,
+      width: 428,
+      height: 428,
+      resizable: false,
+      maximizable: false,
+      transparent: true,
+      hasShadow: false,
       frame: false,
       alwaysOnTop: true,
       autoHideMenuBar: true,
-      backgroundColor: isWindows ? '#00000000' : '#101615',
+      backgroundColor: '#00000000',
       show: false,
       title: 'Quick Apps',
       icon: path.join(__dirname, '..', 'build', 'icon.png'),
@@ -286,7 +283,6 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
     registerHandlers();
-    applyAppearance(config.settings);
     panel.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     panel.webContents.on('will-navigate', (event) => event.preventDefault());
     panel.once('ready-to-show', () => panel.show());

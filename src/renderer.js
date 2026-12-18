@@ -4,6 +4,9 @@ const api = window.quickApps;
 const byId = (id) => document.getElementById(id);
 const list = byId('app-list');
 const search = byId('search');
+const wheelSlices = byId('wheel-slices');
+const slotsPerPage = 8;
+const slotAngle = 360 / slotsPerPage;
 const menu = byId('app-menu');
 const editor = byId('editor');
 const installed = byId('installed');
@@ -13,6 +16,7 @@ const notice = byId('notice');
 const closeItem = menu.querySelector('[data-action="close"]');
 
 let entries = [];
+let wheelPage = 0;
 let settings;
 let runningPaths = null;
 let refreshing = false;
@@ -44,6 +48,12 @@ function paintStatus() {
     const text = row.querySelector('.app-state');
     text.textContent = runningPaths === null ? 'Status unavailable' : open ? 'Open' : 'Closed';
     text.classList.toggle('is-open', open);
+  }
+  for (const slice of wheelSlices.querySelectorAll('button')) {
+    const open = runningPaths?.has(slice.dataset.target) ?? false;
+    slice.classList.toggle('is-open', open);
+    const name = slice.querySelector('.wheel-name').textContent;
+    slice.setAttribute('aria-label', open ? name + ', open' : name);
   }
   if (menuEntry) updateMenu();
 }
@@ -77,15 +87,7 @@ function renderApps() {
       showMenu(entry, more, event.clientX, event.clientY);
     });
 
-    if (entry.icon) {
-      const image = new Image();
-      image.src = entry.icon;
-      image.alt = '';
-      icon.append(image);
-    } else {
-      icon.textContent = entry.name.split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase();
-      icon.setAttribute('aria-hidden', 'true');
-    }
+    paintIcon(icon, entry);
     list.append(row);
   }
   const filtered = query && entries.length > 0;
@@ -94,6 +96,99 @@ function renderApps() {
   byId('empty-description').textContent = filtered
     ? 'Try a different app name.'
     : 'Pick an installed app or browse for an executable.';
+  paintStatus();
+}
+
+function paintIcon(icon, entry) {
+  function showFallback() {
+    const seed = Array.from(entry.target).reduce((hue, character) =>
+      (hue * 31 + character.codePointAt(0)) % 360, 0);
+    icon.classList.add('app-icon-fallback');
+    icon.style.setProperty('--icon-tint', 'hsl(' + seed + ' 70% 59%)');
+    icon.textContent = entry.name.split(/\s+/).slice(0, 2)
+      .map((word) => Array.from(word)[0]).join('').toUpperCase();
+  }
+
+  icon.setAttribute('aria-hidden', 'true');
+  if (!entry.icon) {
+    showFallback();
+    return;
+  }
+  const image = new Image();
+  image.alt = '';
+  image.addEventListener('error', showFallback, { once: true });
+  image.src = entry.icon;
+  icon.append(image);
+}
+
+function wheelPoint(angle, radius) {
+  const radians = angle * Math.PI / 180;
+  return [50 + radius * Math.sin(radians), 50 - radius * Math.cos(radians)];
+}
+
+function sliceShape(index) {
+  const start = index * slotAngle + 1;
+  const end = (index + 1) * slotAngle - 1;
+  const outer = [];
+  const inner = [];
+  for (let step = 0; step <= 10; step++) {
+    const angle = start + (end - start) * step / 10;
+    outer.push(wheelPoint(angle, 47));
+    inner.unshift(wheelPoint(angle, 19));
+  }
+  return 'polygon(' + [...outer, ...inner].map(([x, y]) => x.toFixed(2) + '% ' + y.toFixed(2) + '%').join(', ') + ')';
+}
+
+function renderWheel() {
+  const pages = Math.max(1, Math.ceil(entries.length / slotsPerPage));
+  wheelPage = Math.min(wheelPage, pages - 1);
+  byId('wheel-pages').hidden = pages === 1;
+  byId('wheel-previous').disabled = wheelPage === 0;
+  byId('wheel-next').disabled = wheelPage === pages - 1;
+  byId('wheel-page').textContent = (wheelPage + 1) + ' / ' + pages;
+  wheelSlices.replaceChildren();
+
+  for (let index = 0; index < slotsPerPage; index++) {
+    const entry = entries[wheelPage * slotsPerPage + index];
+    const slice = document.createElement(entry ? 'button' : 'div');
+    const content = document.createElement('span');
+    const [x, y] = wheelPoint((index + 0.5) * slotAngle, 33);
+    slice.className = 'wheel-slice';
+    slice.style.clipPath = sliceShape(index);
+    slice.style.setProperty('--slice-x', x + '%');
+    slice.style.setProperty('--slice-y', y + '%');
+    content.className = 'wheel-slice-content';
+    slice.append(content);
+    if (entry) {
+      const icon = document.createElement('span');
+      const name = document.createElement('span');
+      icon.className = 'app-icon';
+      name.className = 'wheel-name';
+      name.textContent = entry.name;
+      paintIcon(icon, entry);
+      content.append(icon, name);
+      slice.type = 'button';
+      slice.dataset.target = entry.target.toLowerCase();
+      slice.title = entry.name + ' · Right-click for actions';
+      slice.setAttribute('aria-haspopup', 'menu');
+      slice.setAttribute('aria-expanded', 'false');
+      slice.addEventListener('click', () => runAction(entry, 'open'));
+      slice.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        showMenu(entry, slice, event.clientX, event.clientY);
+      });
+      slice.addEventListener('keydown', (event) => {
+        if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+        event.preventDefault();
+        const bounds = content.getBoundingClientRect();
+        showMenu(entry, slice, bounds.right, bounds.bottom + 5);
+      });
+    } else {
+      slice.classList.add('wheel-slice-empty');
+      slice.setAttribute('aria-hidden', 'true');
+    }
+    wheelSlices.append(slice);
+  }
   paintStatus();
 }
 
@@ -167,8 +262,9 @@ menu.addEventListener('click', async (event) => {
     try {
       entries = (await api.removeApp(entry.id)).entries;
       renderApps();
+      renderWheel();
       showNotice(entry.name + ' removed from Quick Apps.');
-      byId('add-app').focus();
+      focusAddButton();
     } catch (error) {
       showNotice(message(error));
     }
@@ -267,10 +363,14 @@ byId('editor-form').addEventListener('submit', async (event) => {
   try {
     const state = await api.saveApp({ id: editEntry?.id, name: appName.value, file: file.value });
     entries = state.entries;
-    if (!editing) search.value = '';
+    if (!editing) {
+      search.value = '';
+      wheelPage = Math.floor((entries.length - 1) / slotsPerPage);
+    }
     renderApps();
+    renderWheel();
     if (editor.open && token === editorToken) editor.close();
-    byId('add-app').focus();
+    focusAddButton();
     refreshRunning();
   } catch (error) {
     if (editor.open && token === editorToken) {
@@ -282,8 +382,14 @@ byId('editor-form').addEventListener('submit', async (event) => {
 byId('editor-close').addEventListener('click', () => editor.close());
 byId('editor-cancel').addEventListener('click', () => editor.close());
 
+function focusAddButton() {
+  byId(byId('wheel').hidden ? 'add-app' : 'wheel-add').focus();
+}
+
 function setPage(name) {
   hideMenu();
+  byId('panel').hidden = name === 'wheel';
+  byId('wheel').hidden = name !== 'wheel';
   for (const page of ['library', 'appearance']) {
     const active = name === page;
     byId(page).hidden = !active;
@@ -298,6 +404,9 @@ function paintAppearance() {
   root.dataset.theme = settings.theme;
   root.dataset.material = settings.material;
   root.style.setProperty('--accent', settings.accent);
+  root.style.setProperty('--idle-opacity', settings.opacity / 100);
+  root.dataset.hoverOpacity = String(settings.hoverOpacity);
+  byId('hover-opacity').checked = settings.hoverOpacity;
   const rgb = settings.accent.match(/[a-f0-9]{2}/gi).map((value) => {
     const channel = parseInt(value, 16) / 255;
     return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
@@ -341,11 +450,39 @@ for (const button of document.querySelectorAll('.swatch')) {
 byId('custom-color').addEventListener('change', (event) => changeAppearance({ accent: event.target.value }));
 byId('opacity').addEventListener('input', (event) => { byId('opacity-value').value = event.target.value + '%'; });
 byId('opacity').addEventListener('change', (event) => changeAppearance({ opacity: Number(event.target.value) }));
+byId('hover-opacity').addEventListener('change', (event) => changeAppearance({ hoverOpacity: event.target.checked }));
 byId('library-nav').addEventListener('click', () => setPage('library'));
 byId('appearance-nav').addEventListener('click', () => setPage('appearance'));
 byId('add-app').addEventListener('click', () => openEditor());
-byId('window-close').addEventListener('click', () => api.close());
-byId('minimize').addEventListener('click', () => api.minimize());
+byId('wheel-add').addEventListener('click', () => openEditor());
+byId('wheel-library').addEventListener('click', () => {
+  setPage('library');
+  search.focus();
+});
+byId('wheel-appearance').addEventListener('click', () => {
+  setPage('appearance');
+  byId('appearance-nav').focus();
+});
+byId('back-wheel').addEventListener('click', () => {
+  setPage('wheel');
+  byId('wheel-library').focus();
+});
+for (const button of document.querySelectorAll('[data-window-action]')) {
+  button.addEventListener('click', () => {
+    if (button.dataset.windowAction === 'close') api.close();
+    else api.minimize();
+  });
+}
+for (const [id, direction] of [['wheel-previous', -1], ['wheel-next', 1]]) {
+  byId(id).addEventListener('click', (event) => {
+    hideMenu();
+    wheelPage += direction;
+    renderWheel();
+    if (event.currentTarget.disabled) {
+      byId(direction === 1 ? 'wheel-previous' : 'wheel-next').focus();
+    }
+  });
+}
 search.addEventListener('input', () => { hideMenu(); renderApps(); });
 
 async function start() {
@@ -354,6 +491,7 @@ async function start() {
   settings = state.settings;
   paintAppearance();
   renderApps();
+  renderWheel();
   refreshRunning();
   window.addEventListener('focus', refreshRunning);
   setInterval(() => { if (!document.hidden) refreshRunning(); }, 4500);

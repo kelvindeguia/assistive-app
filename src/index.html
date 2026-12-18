@@ -9,13 +9,36 @@
   <script src="./renderer.js" defer></script>
 </head>
 <body>
-  <div class="panel">
+  <div class="stage">
+  <section class="wheel" id="wheel" aria-labelledby="wheel-title">
+    <div class="wheel-slices" id="wheel-slices" role="group" aria-label="Pinned apps"></div>
+    <div class="wheel-hub">
+      <div class="hub-window">
+        <button type="button" class="icon-button" data-window-action="minimize" title="Minimize" aria-label="Minimize"><span class="glyph glyph-minus"></span></button>
+        <span class="drag-grip" title="Drag to move Quick Apps" aria-hidden="true"></span>
+        <button type="button" class="icon-button window-close" data-window-action="close" title="Close Quick Apps" aria-label="Close Quick Apps"><span class="glyph glyph-close"></span></button>
+      </div>
+      <h1 id="wheel-title">Quick Apps</h1>
+      <div class="hub-actions">
+        <button type="button" class="icon-button hub-add" id="wheel-add" title="Add app" aria-label="Add app"><span class="glyph glyph-plus"></span></button>
+        <button type="button" class="icon-button" id="wheel-library" title="App list" aria-label="App list"><span class="glyph glyph-grid"></span></button>
+        <button type="button" class="icon-button" id="wheel-appearance" title="Appearance" aria-label="Appearance"><span class="glyph glyph-appearance"></span></button>
+      </div>
+      <div class="wheel-pages" id="wheel-pages" hidden>
+        <button type="button" class="icon-button" id="wheel-previous" aria-label="Previous app page">‹</button>
+        <output id="wheel-page" aria-live="polite"></output>
+        <button type="button" class="icon-button" id="wheel-next" aria-label="Next app page">›</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="panel" id="panel" hidden>
     <header class="titlebar">
       <img src="../build/icon.png" alt="" width="26" height="26">
       <span class="brand">Quick Apps</span>
       <div class="window-controls">
-        <button type="button" class="icon-button" id="minimize" title="Minimize" aria-label="Minimize"><span class="glyph glyph-minus"></span></button>
-        <button type="button" class="icon-button window-close" id="window-close" title="Close Quick Apps" aria-label="Close Quick Apps"><span class="glyph glyph-close"></span></button>
+        <button type="button" class="icon-button" data-window-action="minimize" title="Minimize" aria-label="Minimize"><span class="glyph glyph-minus"></span></button>
+        <button type="button" class="icon-button window-close" data-window-action="close" title="Close Quick Apps" aria-label="Close Quick Apps"><span class="glyph glyph-close"></span></button>
       </div>
     </header>
 
@@ -23,7 +46,7 @@
       <section id="library" class="page" aria-labelledby="library-title">
         <div class="section-heading">
           <div>
-            <h1 id="library-title">Launchpad</h1>
+            <h1 id="library-title">App list</h1>
             <p id="app-count">Loading apps…</p>
           </div>
           <button type="button" class="primary" id="add-app"><span class="glyph glyph-plus"></span>Add app</button>
@@ -44,7 +67,6 @@
         <div class="section-heading">
           <div>
             <h1 id="appearance-title">Appearance</h1>
-            <p>Customize your floating panel</p>
           </div>
         </div>
 
@@ -54,6 +76,13 @@
             <div class="segments">
               <label><input type="radio" name="theme" value="light"><span>Light</span></label>
               <label><input type="radio" name="theme" value="dark" checked><span>Dark</span></label>
+            </div>
+          </fieldset>
+          <fieldset class="setting">
+            <legend>Window material</legend>
+            <div class="segments">
+              <label><input type="radio" name="material" value="glass" checked><span>Liquid glass</span></label>
+              <label><input type="radio" name="material" value="normal"><span>Normal</span></label>
             </div>
           </fieldset>
           <fieldset class="setting">
@@ -68,18 +97,12 @@
             </div>
           </fieldset>
           <fieldset class="setting">
-            <legend>Opacity</legend>
+            <legend>Idle opacity</legend>
             <div class="slider">
-              <input type="range" id="opacity" min="40" max="100" value="100" aria-label="Window opacity">
+              <input type="range" id="opacity" min="20" max="100" value="100" aria-label="Idle opacity">
               <output id="opacity-value" for="opacity">100%</output>
             </div>
-          </fieldset>
-          <fieldset class="setting">
-            <legend>Window material</legend>
-            <div class="segments">
-              <label><input type="radio" name="material" value="glass" checked><span>Liquid glass</span></label>
-              <label><input type="radio" name="material" value="normal"><span>Normal</span></label>
-            </div>
+            <label class="hover-toggle"><input type="checkbox" id="hover-opacity" checked> Full opacity on hover</label>
           </fieldset>
         </div>
       </section>
@@ -87,13 +110,14 @@
 
     <footer class="footer">
       <nav aria-label="Quick Apps">
-        <button type="button" id="library-nav" aria-current="page"><span class="glyph glyph-grid"></span>Apps</button>
+        <button type="button" id="back-wheel">‹ Wheel</button>
+        <button type="button" id="library-nav"><span class="glyph glyph-grid"></span>Apps</button>
         <button type="button" id="appearance-nav"><span class="glyph glyph-appearance"></span>Appearance</button>
       </nav>
       <span class="pin-state" title="This panel stays above your apps"><span class="pin-dot"></span>Always on top</span>
     </footer>
-    <div id="notice" class="notice" role="status" hidden></div>
   </div>
+  <div id="notice" class="notice" role="status" hidden></div>
 
   <div id="app-menu" class="app-menu" role="menu" aria-label="App actions" hidden>
     <button type="button" role="menuitem" data-action="open"><span id="open-label">Open app</span><span aria-hidden="true">↗</span></button>
@@ -130,6 +154,7 @@
       </div>
     </form>
   </dialog>
+  </div>
 
   <template id="app-template">
     <li class="app-row">

@@ -305,3 +305,208 @@ dialog::backdrop { background: #060c09a0; }
   border: 1px solid var(--strong-line);
   border-radius: 7px;
 }
+
+.stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100dvw;
+  height: 100dvh;
+  opacity: var(--idle-opacity, 1);
+  transition: opacity 180ms ease-out;
+}
+
+[data-hover-opacity="true"] .stage:has(.wheel:hover, .panel:hover, .app-menu:not([hidden]), #editor[open], :focus-visible) {
+  opacity: 1;
+  transition-duration: 100ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage { transition: none; }
+}
+
+.wheel {
+  position: relative;
+  width: min(100dvw - 12px, 100dvh - 12px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  clip-path: circle(50%);
+  isolation: isolate;
+  border: 1px solid color-mix(in srgb, var(--accent) 37%, var(--surface));
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--accent) 10%, transparent);
+  user-select: none;
+}
+
+[data-material="glass"] .wheel {
+  background:
+    radial-gradient(ellipse at 28% 3%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 57%),
+    linear-gradient(155deg, color-mix(in srgb, var(--surface) 93%, transparent), color-mix(in srgb, var(--surface) 88%, var(--accent)));
+}
+
+.wheel::before {
+  position: absolute;
+  inset: 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--line));
+  border-radius: 50%;
+  content: "";
+  pointer-events: none;
+}
+
+.wheel-slices, .wheel-slice {
+  position: absolute;
+  inset: 0;
+}
+.wheel-slice {
+  padding: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 9%, var(--tile));
+  transition: background-color 120ms ease-out;
+}
+.wheel-slice:nth-child(even) {
+  background: color-mix(in srgb, var(--accent) 5%, var(--tile));
+}
+button.wheel-slice:hover,
+button.wheel-slice:focus-visible,
+button.wheel-slice[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--accent) 28%, var(--tile));
+  outline: none;
+}
+.wheel-slice.wheel-slice-empty {
+  background: color-mix(in srgb, var(--accent) 4%, var(--surface));
+  pointer-events: none;
+}
+[data-material="glass"] .wheel-slice:not(:hover, :focus-visible, [aria-expanded="true"]) {
+  background-color: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+[data-material="glass"] .wheel-slice:nth-child(even):not(:hover, :focus-visible, [aria-expanded="true"]) {
+  background-color: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+[data-material="glass"] .wheel-slice.wheel-slice-empty {
+  background-color: color-mix(in srgb, var(--accent) 4%, transparent);
+}
+
+.wheel-slice-content {
+  position: absolute;
+  left: var(--slice-x);
+  top: var(--slice-y);
+  transform: translate(-50%, -50%);
+  width: 80px;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+.wheel-slice:focus-visible .app-icon {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.wheel-slice .app-icon {
+  position: relative;
+  width: 35px;
+  height: 35px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--overlay));
+}
+.wheel-slice .app-icon img { width: 26px; height: 26px; }
+.wheel-slice.is-open .app-icon::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 7px;
+  height: 7px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+}
+.wheel-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.13;
+  font-size: 10px;
+  font-weight: 650;
+}
+.wheel-slice-empty .wheel-slice-content::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 33%, var(--line));
+}
+
+.wheel-hub {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 38.5%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--line));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--surface) 82%, transparent);
+  background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--overlay) 87%, var(--accent)), var(--overlay) 76%);
+}
+.wheel-hub h1 {
+  font-size: 18px;
+  letter-spacing: -.04em;
+  -webkit-app-region: drag;
+}
+.hub-window, .hub-actions, .wheel-pages { display: flex; align-items: center; justify-content: center; gap: 3px; }
+.hub-window { margin-top: -6px; align-self: start; }
+.hub-window .icon-button, .wheel-pages .icon-button { width: 23px; height: 20px; border-radius: 6px; }
+.hub-window .glyph-minus::before,
+.hub-window .glyph-close::before,
+.hub-window .glyph-close::after { width: 8px; left: calc(50% - 4px); }
+.drag-grip {
+  width: 29px;
+  height: 20px;
+  -webkit-app-region: drag;
+  background: radial-gradient(circle, var(--muted) 1px, transparent 1.4px) center / 5px 5px;
+  background-repeat: repeat-x;
+  opacity: .65;
+}
+.hub-actions { margin-top: 4px; }
+.hub-actions .icon-button {
+  height: 29px;
+  width: 29px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.hub-actions .icon-button:hover { border-color: var(--accent); }
+.hub-actions .hub-add { background: var(--accent); color: var(--on-accent); }
+.hub-actions .hub-add:hover { filter: brightness(1.1); }
+.wheel-pages { height: 20px; }
+.wheel-pages output { min-width: 30px; text-align: center; color: var(--muted); font-size: 10px; }
+.wheel-pages .icon-button { font-size: 17px; }
+
+.panel {
+  width: calc(100% - 12px);
+  height: calc(100% - 12px);
+  border-radius: 18px;
+  overflow: hidden;
+}
+#appearance { padding-top: 17px; }
+#appearance .section-heading { margin-bottom: 12px; }
+#appearance .segments span { padding-inline: 4px; font-size: 12px; white-space: nowrap; }
+#appearance .settings { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 9px; }
+#appearance .setting:nth-child(n + 3) { grid-column: 1 / -1; }
+.hover-toggle { display: flex; gap: 7px; align-items: center; margin-top: 6px; color: var(--ink); }
+.hover-toggle input { margin: 0; accent-color: var(--accent); }
+.stage > .notice { z-index: 2; bottom: 28px; text-align: center; right: 40px; left: 40px; }
+.stage:has(.panel:not([hidden])) > .notice { bottom: 59px; right: 15px; left: 15px; }
+
+.app-icon.app-icon-fallback {
+  background: color-mix(in srgb, var(--icon-tint) 23%, var(--overlay));
+  border-color: color-mix(in srgb, var(--icon-tint) 42%, var(--line));
+}
