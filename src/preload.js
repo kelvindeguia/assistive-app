@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('quickApps', {
   getState: () => ipcRenderer.invoke('apps:state'),
   getRunning: () => ipcRenderer.invoke('apps:running'),
   getInstalled: () => ipcRenderer.invoke('apps:installed'),
+  previewApp: (target) => ipcRenderer.invoke('apps:preview', target),
   browse: () => ipcRenderer.invoke('apps:browse'),
   saveApp: (entry) => ipcRenderer.invoke('apps:save', entry),
   removeApp: (id) => ipcRenderer.invoke('apps:remove', id),

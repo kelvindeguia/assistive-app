@@ -4,11 +4,11 @@ Quick Apps is a draggable, always-on-top app wheel for Windows desktop applicati
 
 ## Install
 
-Run [Quick-Apps-Setup-1.2.0-x64.exe](installers/Quick-Apps-Setup-1.2.0-x64.exe) on a 64-bit Windows PC, then open **Quick Apps** from the Start menu. The installer is unsigned.
+Run [Quick-Apps-Setup-1.3.0-x64.exe](installers/Quick-Apps-Setup-1.3.0-x64.exe) on a 64-bit Windows PC, then open **Quick Apps** from the Start menu. The installer is unsigned.
 
 ## Use
 
-- Select **Add app** to pick a Start menu app or browse to an `.exe` or `.lnk` file.
+- Select **Add app** to search your Windows Start menu, including registered Microsoft Store and Windows apps. Choose **Browse for an executable** to select an `.exe` or `.lnk` directly. The app icon is previewed before you save.
 - Click an app to launch it or switch to its open window. Right-click it or select its **…** button to open, switch, close, remove, or edit its properties. **Remove** removes the launcher entry.
 - Select **Appearance** to choose Light or Dark, set an accent color, adjust window opacity, or switch between Liquid glass and Normal.
 - Right-click an app, open **Properties**, and choose an image to replace its icon. **Use default** restores the Windows icon. The custom image is saved with the entry.
@@ -17,7 +17,7 @@ Run [Quick-Apps-Setup-1.2.0-x64.exe](installers/Quick-Apps-Setup-1.2.0-x64.exe) 
 - In **Appearance**, set **Idle opacity** as low as 20%. Leave **Full opacity on hover** on to restore full visibility while the pointer is over the wheel. Use **Hover animation** to pick Slow, Normal, or Fast. Turn off **Full opacity on hover** to use the same opacity all the time.
 - Use **Wheel size** to set the diameter from 320 to 560 px. The new size applies when you return to the wheel.
 
-Quick Apps matches running desktop windows by executable path and sends a standard close request, so the target app can prompt to save work. Windows can limit control of elevated apps. Store apps that do not expose a desktop executable shortcut are outside the installed-app picker. The Liquid glass material uses a translucent wheel surface with a tinted highlight.
+Quick Apps matches running windows by executable path or Windows app ID and sends a standard close request, so the target app can prompt to save work. Windows can limit control of elevated apps. The Liquid glass material uses a translucent wheel surface with a tinted highlight.
 
 ## Develop on Windows
 

@@ -9,7 +9,11 @@ const slotsPerPage = 8;
 const slotAngle = 360 / slotsPerPage;
 const menu = byId('app-menu');
 const editor = byId('editor');
-const installed = byId('installed');
+const picker = byId('app-picker');
+const pickerSearch = byId('picker-search');
+const pickerResults = byId('picker-results');
+const pickerStatus = byId('picker-status');
+const pickerBrowse = byId('picker-browse');
 const file = byId('file');
 const appName = byId('name');
 const iconFile = byId('icon-file');
@@ -27,6 +31,10 @@ let refreshing = false;
 let menuEntry;
 let menuTrigger;
 let editEntry;
+let selectedApp;
+let pickerApps = [];
+let pickerToken = 0;
+let pickerBusy = false;
 let draftIcon = null;
 let readingIcon = false;
 let editorToken = 0;
@@ -305,63 +313,129 @@ function editorError(text = '') {
   error.hidden = !text;
 }
 
-function selectFile(app, replaceName) {
-  file.value = app.file;
-  file.title = app.file;
+function selectApp(app, replaceName) {
+  selectedApp = app;
+  file.value = app.file || 'Windows Start menu';
+  file.title = app.file || app.appId;
   if (replaceName || !appName.value.trim()) appName.value = app.name.slice(0, 60);
   byId('editor-save').disabled = readingIcon;
   paintEditorIcon();
   editorError();
 }
 
-async function openEditor(entry) {
+function openEditor(entry, newApp) {
   editEntry = entry;
-  const token = ++editorToken;
+  ++editorToken;
   byId('editor-title').textContent = entry ? 'Properties' : 'Add app';
   byId('editor-save').textContent = entry ? 'Save changes' : 'Add app';
-  byId('editor-save').disabled = !entry;
-  file.value = entry?.file ?? '';
-  file.title = file.value;
-  appName.value = entry?.name ?? '';
   draftIcon = entry?.customIcon ?? null;
   readingIcon = false;
   iconFile.value = '';
   chooseIcon.disabled = false;
-  paintEditorIcon();
-  byId('installed-section').hidden = !!entry;
-  installed.replaceChildren(new Option('Loading installed apps…', ''));
-  installed.disabled = true;
-  editorError();
+  selectApp(entry || newApp, true);
   editor.showModal();
-  (entry ? appName : byId('browse')).focus();
-  if (entry) return;
+  (entry ? appName : byId('editor-save')).focus();
+}
 
+function renderPicker() {
+  const query = pickerSearch.value.trim().toLowerCase();
+  const terms = query.split(/\s+/).filter(Boolean);
+  const matches = pickerApps.filter((app) => {
+    const name = app.name.toLowerCase();
+    const acronym = name.split(/[^\p{L}\p{N}]+/u).map(word => word[0]).join('');
+    const executable = app.file?.split(/[\\/]/).at(-1).toLowerCase() || '';
+    const key = [name, acronym, executable, app.appId?.toLowerCase()].join(' ');
+    return terms.every(term => key.includes(term));
+  });
+  if (query) {
+    matches.sort((left, right) => Number(right.name.toLowerCase().startsWith(query)) -
+      Number(left.name.toLowerCase().startsWith(query)));
+  }
+  pickerResults.replaceChildren();
+  for (const app of matches) {
+    const row = document.createElement('li');
+    const button = document.createElement('button');
+    const label = document.createElement('span');
+    const source = document.createElement('span');
+    button.type = 'button';
+    label.textContent = app.name;
+    source.textContent = app.appId ? 'Windows app' : 'Desktop app';
+    source.className = 'picker-source';
+    button.append(label, source);
+    button.addEventListener('click', () => chooseFromPicker(() => api.previewApp(app.target)));
+    row.append(button);
+    pickerResults.append(row);
+  }
+  pickerStatus.textContent = matches.length ? '' : query ? 'No apps match your search.' : 'No additional apps found.';
+}
+
+async function openPicker() {
+  const token = ++pickerToken;
+  pickerApps = [];
+  pickerBusy = false;
+  pickerSearch.value = '';
+  pickerResults.replaceChildren();
+  pickerStatus.textContent = 'Loading installed apps…';
+  pickerBrowse.disabled = false;
+  picker.showModal();
+  pickerSearch.focus();
   try {
     const apps = await api.getInstalled();
-    if (!editor.open || token !== editorToken) return;
-    const existing = new Set(entries.map((saved) => saved.target.toLowerCase()));
-    const available = apps.filter((app) => !existing.has(app.target.toLowerCase()));
-    installed.replaceChildren(new Option(available.length ? 'Select an app…' : 'No additional apps found', ''));
-    for (const app of available) installed.add(new Option(app.name, app.file));
-    installed.disabled = available.length === 0;
+    if (!picker.open || token !== pickerToken) return;
+    const existing = new Set(entries.map((app) => app.target.toLowerCase()));
+    pickerApps = apps.filter((app) => !existing.has(app.target.toLowerCase()));
+    if (!pickerBusy) renderPicker();
   } catch {
-    if (editor.open && token === editorToken) {
-      installed.replaceChildren(new Option('Installed apps unavailable', ''));
+    if (picker.open && token === pickerToken && !pickerBusy) pickerStatus.textContent = 'Installed apps are unavailable. You can still browse for an executable.';
+  }
+}
+
+async function chooseFromPicker(select) {
+  if (pickerBusy) return;
+  const token = pickerToken;
+  pickerBusy = true;
+  pickerBrowse.disabled = true;
+  pickerStatus.textContent = 'Loading app details…';
+  try {
+    const app = await select();
+    if (!picker.open || token !== pickerToken) return;
+    if (app) {
+      picker.close();
+      openEditor(null, app);
+    } else {
+      renderPicker();
+    }
+  } catch (error) {
+    if (picker.open && token === pickerToken) pickerStatus.textContent = message(error);
+  } finally {
+    if (picker.open && token === pickerToken) {
+      pickerBusy = false;
+      pickerBrowse.disabled = false;
     }
   }
 }
 
-installed.addEventListener('change', () => {
-  if (installed.value) selectFile({ file: installed.value, name: installed.selectedOptions[0].textContent }, true);
+pickerSearch.addEventListener('input', () => { if (!pickerBusy) renderPicker(); });
+pickerSearch.addEventListener('keydown', (event) => {
+  const first = pickerResults.querySelector('button');
+  if (event.key === 'ArrowDown' && first) {
+    event.preventDefault();
+    first.focus();
+  }
+  if (event.key === 'Enter' && first) {
+    event.preventDefault();
+    first.click();
+  }
 });
+byId('picker-close').addEventListener('click', () => picker.close());
+pickerBrowse.addEventListener('click', () => chooseFromPicker(() => api.browse()));
 
 byId('browse').addEventListener('click', async () => {
   const token = editorToken;
   try {
     const picked = await api.browse();
     if (picked && editor.open && token === editorToken) {
-      installed.value = '';
-      selectFile(picked, !editEntry);
+      selectApp(picked, !editEntry);
       appName.focus();
     }
   } catch (error) {
@@ -370,13 +444,12 @@ byId('browse').addEventListener('click', async () => {
 });
 
 function paintEditorIcon() {
-  const sameFile = editEntry?.file === file.value;
   iconPreview.replaceChildren();
   iconPreview.classList.remove('app-icon-fallback');
   paintIcon(iconPreview, {
     name: appName.value.trim() || 'App',
-    target: file.value,
-    icon: draftIcon || (sameFile ? editEntry.defaultIcon : ''),
+    target: selectedApp.target,
+    icon: draftIcon || selectedApp.defaultIcon || '',
   });
   resetIcon.disabled = !draftIcon || readingIcon;
 }
@@ -423,7 +496,7 @@ iconFile.addEventListener('change', async () => {
     if (editor.open && token === editorToken) {
       readingIcon = false;
       chooseIcon.disabled = false;
-      byId('editor-save').disabled = !file.value;
+      byId('editor-save').disabled = !selectedApp;
       paintEditorIcon();
     }
   }
@@ -443,7 +516,8 @@ byId('editor-form').addEventListener('submit', async (event) => {
   const editing = !!editEntry;
   try {
     const state = await api.saveApp({
-      id: editEntry?.id, name: appName.value, file: file.value, customIcon: draftIcon,
+      id: editEntry?.id, name: appName.value, file: selectedApp.file,
+      appId: selectedApp.appId, customIcon: draftIcon,
     });
     entries = state.entries;
     if (!editing) {
@@ -542,8 +616,8 @@ byId('wheel-size').addEventListener('input', (event) => { byId('wheel-size-value
 byId('wheel-size').addEventListener('change', (event) => changeAppearance({ wheelSize: Number(event.target.value) }));
 byId('library-nav').addEventListener('click', () => setPage('library'));
 byId('appearance-nav').addEventListener('click', () => setPage('appearance'));
-byId('add-app').addEventListener('click', () => openEditor());
-byId('wheel-add').addEventListener('click', () => openEditor());
+byId('add-app').addEventListener('click', openPicker);
+byId('wheel-add').addEventListener('click', openPicker);
 byId('wheel-library').addEventListener('click', () => {
   setPage('library');
   search.focus();

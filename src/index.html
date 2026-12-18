@@ -141,18 +141,30 @@
     <button type="button" role="menuitem" data-action="remove" class="danger">Remove</button>
   </div>
 
+  <dialog id="app-picker" aria-labelledby="picker-title">
+    <header class="dialog-heading">
+      <h2 id="picker-title">Add app</h2>
+      <button type="button" id="picker-close" class="icon-button" aria-label="Cancel"><span class="glyph glyph-close"></span></button>
+    </header>
+    <label class="search picker-search">
+      <span class="glyph glyph-search" aria-hidden="true"></span>
+      <input type="search" id="picker-search" aria-label="Search installed apps" placeholder="Search installed apps">
+    </label>
+    <p id="picker-status" role="status"></p>
+    <ul id="picker-results" class="picker-results" aria-label="Installed apps"></ul>
+    <footer class="picker-footer">
+      <button type="button" id="picker-browse" class="secondary">Browse for an executable</button>
+    </footer>
+  </dialog>
+
   <dialog id="editor" aria-labelledby="editor-title">
     <form id="editor-form">
       <header class="dialog-heading">
         <h2 id="editor-title">Add app</h2>
         <button type="button" id="editor-close" class="icon-button" aria-label="Cancel"><span class="glyph glyph-close"></span></button>
       </header>
-      <div id="installed-section">
-        <label for="installed">Installed desktop apps</label>
-        <select id="installed"><option value="">Loading installed apps…</option></select>
-      </div>
       <div>
-        <label for="file">Executable or shortcut</label>
+        <label for="file">App source</label>
         <div class="file-field">
           <input type="text" id="file" readonly placeholder="Choose an app file">
           <button id="browse" type="button" class="secondary">Browse</button>

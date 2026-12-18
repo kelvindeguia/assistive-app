@@ -24,6 +24,7 @@ let panel;
 let configPath;
 let config;
 let installedPromise;
+let catalog = new Map();
 
 function executablePath(file) {
   if (!isWindows || typeof file !== 'string' || !path.isAbsolute(file) || file.startsWith('\\\\.\\')) {
@@ -152,23 +153,38 @@ async function windowCommand(...args) {
   }
 }
 
-function appIcon(target) {
-  if (!icons.has(target)) {
-    icons.set(target, app.getFileIcon(target, { size: 'normal' })
-      .then((icon) => icon.isEmpty() ? '' : icon.toDataURL())
-      .catch(() => ''));
+function appIcon(entry) {
+  if (!icons.has(entry.target)) {
+    icons.set(entry.target, (async () => {
+      if (isWindows) {
+        const image = await windowCommand('icon', entry.target).catch(() => '');
+        if (image) return image;
+      }
+      if (entry.appId) return '';
+      for (const file of new Set([entry.target, entry.file])) {
+        try {
+          const icon = await app.getFileIcon(file, { size: 'normal' });
+          if (!icon.isEmpty()) return icon.toDataURL();
+        } catch {
+          // An app may have been moved or uninstalled.
+        }
+      }
+      return '';
+    })());
   }
-  return icons.get(target);
+  return icons.get(entry.target);
+}
+
+async function withIcon(entry) {
+  const defaultIcon = await appIcon(entry);
+  return { ...entry, defaultIcon, icon: entry.customIcon || defaultIcon };
 }
 
 async function getState() {
   const snapshot = config;
   return {
     settings: snapshot.settings,
-    entries: await Promise.all(snapshot.entries.map(async (entry) => {
-      const defaultIcon = await appIcon(entry.file) || await appIcon(entry.target);
-      return { ...entry, defaultIcon, icon: entry.customIcon || defaultIcon };
-    })),
+    entries: await Promise.all(snapshot.entries.map(withIcon)),
   };
 }
 
@@ -193,21 +209,73 @@ async function listShortcuts(directory) {
   return files.flat();
 }
 
+async function registeredStartApps() {
+  const powershell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const script = "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; ConvertTo-Json -InputObject @(Get-StartApps | Select-Object Name, AppID) -Compress";
+  const { stdout } = await exec(powershell, [
+    '-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script,
+  ], { windowsHide: true, timeout: 10000 });
+  const apps = JSON.parse(stdout);
+  return Array.isArray(apps) ? apps : [];
+}
+
 async function installedApps() {
   if (!isWindows) return [];
   const roots = [process.env.APPDATA, process.env.ProgramData].filter(Boolean);
-  const groups = await Promise.all(roots.map((root) => listShortcuts(path.join(root, 'Microsoft', 'Windows', 'Start Menu', 'Programs'))));
-  const unique = new Map();
+  const [registered, ...groups] = await Promise.all([
+    registeredStartApps().catch(() => []),
+    ...roots.map((root) => listShortcuts(path.join(root, 'Microsoft', 'Windows', 'Start Menu', 'Programs'))),
+  ]);
+  const shortcuts = new Map();
   for (const file of groups.flat()) {
     try {
-      const target = executablePath(file);
-      const key = target.toLowerCase();
-      if (!unique.has(key)) unique.set(key, { file, target, name: path.basename(file, path.extname(file)) });
+      const entry = makeEntry(file);
+      if (!shortcuts.has(entry.name.toLowerCase())) shortcuts.set(entry.name.toLowerCase(), entry);
     } catch {
-      // Skip shortcuts that don't lead to an available desktop executable.
+      // Registered apps may have a shortcut without a desktop executable.
     }
   }
-  return [...unique.values()].sort((first, second) => first.name.localeCompare(second.name));
+
+  const result = new Map();
+  function add(entry) {
+    const identity = entry.target.toLowerCase();
+    if (result.has(identity)) return;
+    result.set(identity, entry);
+  }
+
+  for (const { Name: name, AppID: appId } of registered) {
+    if (typeof name !== 'string' || !name || typeof appId !== 'string' || !appId || appId.includes('\0')) continue;
+    let shortcut = shortcuts.get(name.toLowerCase());
+    if (path.isAbsolute(appId)) {
+      try {
+        shortcut ??= makeEntry(appId, name.slice(0, 60));
+      } catch {
+        continue;
+      }
+    }
+    if (shortcut && !appId.includes('!')) {
+      add(shortcut);
+    } else {
+      add({ name, appId, target: 'app:' + appId });
+    }
+  }
+  if (!result.size) {
+    for (const shortcut of shortcuts.values()) add(shortcut);
+  }
+  catalog = result;
+  return [...catalog.values()].sort((first, second) => first.name.localeCompare(second.name));
+}
+
+function makeRegisteredEntry(appId, name, existing) {
+  const entry = catalog.get(('app:' + appId).toLowerCase());
+  if (!entry && existing?.appId !== appId) throw new Error('Choose this app again from the Start menu list.');
+  if (typeof name !== 'string' || name.trim().length > 60) throw new Error('Use a name of up to 60 characters.');
+  return {
+    id: existing?.id || randomUUID(),
+    name: name.trim() || entry?.name || existing.name,
+    appId: entry?.appId || existing.appId,
+    target: entry?.target || existing.target,
+  };
 }
 
 function registerHandlers() {
@@ -225,18 +293,25 @@ function registerHandlers() {
     installedPromise ??= installedApps().finally(() => { installedPromise = undefined; });
     return installedPromise;
   });
+  handle('apps:preview', async (target) => {
+    const entry = typeof target === 'string' && catalog.get(target.toLowerCase());
+    if (!entry) throw new Error('Choose this app again from the Start menu list.');
+    return withIcon(entry);
+  });
   handle('apps:browse', async () => {
     const result = await dialog.showOpenDialog(panel, {
       title: 'Choose a Windows app',
       properties: ['openFile', 'dontAddToRecent'],
       filters: [{ name: 'Windows apps and shortcuts', extensions: ['exe', 'lnk'] }],
     });
-    return result.canceled ? null : makeEntry(result.filePaths[0]);
+    return result.canceled ? null : withIcon(makeEntry(result.filePaths[0]));
   });
-  handle('apps:save', async ({ id, name, file, customIcon }) => {
+  handle('apps:save', async ({ id, name, file, appId, customIcon }) => {
     const existing = config.entries.find((entry) => entry.id === id);
     if (id && !existing) throw new Error('This app has already been removed.');
-    const entry = makeEntry(file, name, existing?.id);
+    const entry = typeof appId === 'string'
+      ? makeRegisteredEntry(appId, name, existing)
+      : makeEntry(file, name, existing?.id);
     checkDuplicate(entry);
     if (customIcon === undefined && existing?.customIcon) {
       entry.customIcon = existing.customIcon;
@@ -268,6 +343,10 @@ function registerHandlers() {
       }
       if (action !== 'open') throw new Error('Unknown action.');
       if (await windowCommand('focus', entry.target)) return 'focused';
+      if (entry.appId) {
+        await windowCommand('launch', entry.appId);
+        return 'opened';
+      }
       const currentTarget = executablePath(entry.file);
       if (currentTarget.toLowerCase() !== entry.target.toLowerCase()) {
         throw new Error('This shortcut has changed. Review and save it in Properties.');
