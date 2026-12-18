@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, nativeImage, screen, shell } = require('electron');
 const { execFile } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -7,7 +7,17 @@ const { promisify } = require('node:util');
 
 const exec = promisify(execFile);
 const isWindows = process.platform === 'win32';
-const defaults = { theme: 'dark', accent: '#84e9bd', opacity: 100, hoverOpacity: true, material: 'glass' };
+const defaults = {
+  theme: 'dark',
+  accent: '#84e9bd',
+  opacity: 100,
+  hoverOpacity: true,
+  hoverSpeed: 'normal',
+  wheelSize: 416,
+  material: 'glass',
+};
+const wheelMargin = 12;
+const managementSize = { width: 428, height: 520 };
 const icons = new Map();
 const busy = new Set();
 let panel;
@@ -79,8 +89,33 @@ function normalizePreferences(candidate = {}) {
       ? Math.round(Math.min(100, Math.max(20, candidate.opacity)))
       : defaults.opacity,
     hoverOpacity: typeof candidate.hoverOpacity === 'boolean' ? candidate.hoverOpacity : defaults.hoverOpacity,
+    hoverSpeed: ['fast', 'normal', 'slow'].includes(candidate.hoverSpeed) ? candidate.hoverSpeed : defaults.hoverSpeed,
+    wheelSize: Number.isFinite(candidate.wheelSize)
+      ? Math.round(Math.min(560, Math.max(320, candidate.wheelSize)))
+      : defaults.wheelSize,
     material: ['glass', 'normal'].includes(candidate.material) ? candidate.material : defaults.material,
   };
+}
+
+function resizePanel(wheel) {
+  const bounds = panel.getBounds();
+  const area = screen.getDisplayMatching(bounds).workArea;
+  const diameter = config.settings.wheelSize + wheelMargin;
+  const width = Math.min(wheel ? diameter : managementSize.width, area.width);
+  const height = Math.min(wheel ? diameter : managementSize.height, area.height);
+  const x = Math.max(area.x, Math.min(Math.round(bounds.x + (bounds.width - width) / 2), area.x + area.width - width));
+  const y = Math.max(area.y, Math.min(Math.round(bounds.y + (bounds.height - height) / 2), area.y + area.height - height));
+  panel.setBounds({ x, y, width, height });
+}
+
+function validatedIcon(value) {
+  if (typeof value !== 'string' || value.length > 64 * 1024 || !/^data:image\/png;base64,[a-z0-9+/]+={0,2}$/i.test(value)) {
+    throw new Error('Choose a supported image for the app icon.');
+  }
+  const image = nativeImage.createFromDataURL(value);
+  const { width, height } = image.getSize();
+  if (width !== 96 || height !== 96) throw new Error('The custom app icon could not be read.');
+  return value;
 }
 
 function save(next) {
@@ -130,10 +165,10 @@ async function getState() {
   const snapshot = config;
   return {
     settings: snapshot.settings,
-    entries: await Promise.all(snapshot.entries.map(async (entry) => ({
-      ...entry,
-      icon: await appIcon(entry.file) || await appIcon(entry.target),
-    }))),
+    entries: await Promise.all(snapshot.entries.map(async (entry) => {
+      const defaultIcon = await appIcon(entry.file) || await appIcon(entry.target);
+      return { ...entry, defaultIcon, icon: entry.customIcon || defaultIcon };
+    })),
   };
 }
 
@@ -198,11 +233,16 @@ function registerHandlers() {
     });
     return result.canceled ? null : makeEntry(result.filePaths[0]);
   });
-  handle('apps:save', async ({ id, name, file }) => {
+  handle('apps:save', async ({ id, name, file, customIcon }) => {
     const existing = config.entries.find((entry) => entry.id === id);
     if (id && !existing) throw new Error('This app has already been removed.');
     const entry = makeEntry(file, name, existing?.id);
     checkDuplicate(entry);
+    if (customIcon === undefined && existing?.customIcon) {
+      entry.customIcon = existing.customIcon;
+    } else if (customIcon != null) {
+      entry.customIcon = validatedIcon(customIcon);
+    }
     const entries = [...config.entries];
     if (existing) {
       entries[entries.indexOf(existing)] = entry;
@@ -244,6 +284,7 @@ function registerHandlers() {
     save({ ...config, settings });
     return settings;
   });
+  handle('panel:mode', (wheel) => resizePanel(wheel === true));
   handle('panel:minimize', () => panel.minimize());
   handle('panel:close', () => panel.close());
 }
@@ -263,8 +304,8 @@ if (!app.requestSingleInstanceLock()) {
     fs.mkdirSync(path.dirname(configPath), { recursive: true });
     config = loadConfig();
     panel = new BrowserWindow({
-      width: 428,
-      height: 428,
+      width: config.settings.wheelSize + wheelMargin,
+      height: config.settings.wheelSize + wheelMargin,
       resizable: false,
       maximizable: false,
       transparent: true,

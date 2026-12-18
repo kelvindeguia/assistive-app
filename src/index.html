@@ -104,6 +104,21 @@
             </div>
             <label class="hover-toggle"><input type="checkbox" id="hover-opacity" checked> Full opacity on hover</label>
           </fieldset>
+          <fieldset class="setting">
+            <legend>Hover animation</legend>
+            <div class="segments">
+              <label><input type="radio" name="hoverSpeed" value="slow"><span>Slow</span></label>
+              <label><input type="radio" name="hoverSpeed" value="normal" checked><span>Normal</span></label>
+              <label><input type="radio" name="hoverSpeed" value="fast"><span>Fast</span></label>
+            </div>
+          </fieldset>
+          <fieldset class="setting">
+            <legend>Wheel size</legend>
+            <div class="slider">
+              <input type="range" id="wheel-size" min="320" max="560" step="8" value="416" aria-label="Wheel size">
+              <output id="wheel-size-value" for="wheel-size">416 px</output>
+            </div>
+          </fieldset>
         </div>
       </section>
     </main>
@@ -147,6 +162,15 @@
         <label for="name">Display name</label>
         <input type="text" id="name" maxlength="60" required>
       </div>
+      <fieldset class="setting editor-icon-setting">
+        <legend>App icon</legend>
+        <div class="editor-icon-controls">
+          <span class="app-icon" id="editor-icon-preview" aria-hidden="true"></span>
+          <button type="button" id="choose-icon" class="secondary">Choose image</button>
+          <button type="button" id="reset-icon">Use default</button>
+          <input type="file" id="icon-file" accept=".png,.jpg,.jpeg,.webp,.ico" hidden>
+        </div>
+      </fieldset>
       <p id="editor-error" class="error" role="alert" hidden></p>
       <div class="dialog-actions">
         <button id="editor-cancel" type="button" class="secondary">Cancel</button>

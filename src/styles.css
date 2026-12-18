@@ -313,16 +313,28 @@ dialog::backdrop { background: #060c09a0; }
   width: 100dvw;
   height: 100dvh;
   opacity: var(--idle-opacity, 1);
-  transition: opacity 180ms ease-out;
+  transition: opacity var(--fade-out, 180ms) ease-out;
 }
 
 [data-hover-opacity="true"] .stage:has(.wheel:hover, .panel:hover, .app-menu:not([hidden]), #editor[open], :focus-visible) {
   opacity: 1;
-  transition-duration: 100ms;
+  transition-duration: var(--fade-in, 100ms);
+}
+
+[data-hover-speed="slow"] {
+  --fade-in: 440ms;
+  --fade-out: 650ms;
+}
+[data-hover-speed="fast"] {
+  --fade-in: 60ms;
+  --fade-out: 90ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .stage { transition: none; }
+  :root[data-hover-speed] {
+    --fade-in: 0ms;
+    --fade-out: 0ms;
+  }
 }
 
 .wheel {
@@ -392,7 +404,7 @@ button.wheel-slice[aria-expanded="true"] {
   left: var(--slice-x);
   top: var(--slice-y);
   transform: translate(-50%, -50%);
-  width: 80px;
+  width: clamp(58px, 19vmin, 104px);
   display: grid;
   justify-items: center;
   gap: 4px;
@@ -404,12 +416,12 @@ button.wheel-slice[aria-expanded="true"] {
 }
 .wheel-slice .app-icon {
   position: relative;
-  width: 35px;
-  height: 35px;
+  width: clamp(27px, 8.2vmin, 44px);
+  height: clamp(27px, 8.2vmin, 44px);
   border-radius: 10px;
   background: color-mix(in srgb, var(--accent) 12%, var(--overlay));
 }
-.wheel-slice .app-icon img { width: 26px; height: 26px; }
+.wheel-slice .app-icon img { width: 76%; height: 76%; }
 .wheel-slice.is-open .app-icon::after {
   content: "";
   position: absolute;
@@ -429,7 +441,7 @@ button.wheel-slice[aria-expanded="true"] {
   overflow: hidden;
   overflow-wrap: anywhere;
   line-height: 1.13;
-  font-size: 10px;
+  font-size: clamp(9px, 2.35vmin, 13px);
   font-weight: 650;
 }
 .wheel-slice-empty .wheel-slice-content::before {
@@ -457,7 +469,7 @@ button.wheel-slice[aria-expanded="true"] {
   background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--overlay) 87%, var(--accent)), var(--overlay) 76%);
 }
 .wheel-hub h1 {
-  font-size: 18px;
+  font-size: clamp(15px, 4.2vmin, 22px);
   letter-spacing: -.04em;
   -webkit-app-region: drag;
 }
@@ -477,8 +489,8 @@ button.wheel-slice[aria-expanded="true"] {
 }
 .hub-actions { margin-top: 4px; }
 .hub-actions .icon-button {
-  height: 29px;
-  width: 29px;
+  height: clamp(24px, 6.8vmin, 35px);
+  width: clamp(24px, 6.8vmin, 35px);
   border: 1px solid var(--line);
   border-radius: 9px;
   background: color-mix(in srgb, var(--accent) 8%, transparent);
@@ -510,3 +522,9 @@ button.wheel-slice[aria-expanded="true"] {
   background: color-mix(in srgb, var(--icon-tint) 23%, var(--overlay));
   border-color: color-mix(in srgb, var(--icon-tint) 42%, var(--line));
 }
+
+.editor-icon-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.editor-icon-controls .secondary { padding: 6px 8px; }
+#reset-icon { color: var(--muted); padding: 6px 4px; }
+#reset-icon:hover:not(:disabled) { color: var(--ink); }
+#wheel-size-value { width: 51px; }

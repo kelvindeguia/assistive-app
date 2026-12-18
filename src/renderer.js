@@ -12,6 +12,10 @@ const editor = byId('editor');
 const installed = byId('installed');
 const file = byId('file');
 const appName = byId('name');
+const iconFile = byId('icon-file');
+const chooseIcon = byId('choose-icon');
+const resetIcon = byId('reset-icon');
+const iconPreview = byId('editor-icon-preview');
 const notice = byId('notice');
 const closeItem = menu.querySelector('[data-action="close"]');
 
@@ -23,6 +27,8 @@ let refreshing = false;
 let menuEntry;
 let menuTrigger;
 let editEntry;
+let draftIcon = null;
+let readingIcon = false;
 let editorToken = 0;
 let appearanceVersion = 0;
 let noticeTimer;
@@ -116,7 +122,9 @@ function paintIcon(icon, entry) {
   }
   const image = new Image();
   image.alt = '';
-  image.addEventListener('error', showFallback, { once: true });
+  image.addEventListener('error', () => {
+    if (image.parentElement === icon) showFallback();
+  }, { once: true });
   image.src = entry.icon;
   icon.append(image);
 }
@@ -301,7 +309,8 @@ function selectFile(app, replaceName) {
   file.value = app.file;
   file.title = app.file;
   if (replaceName || !appName.value.trim()) appName.value = app.name.slice(0, 60);
-  byId('editor-save').disabled = false;
+  byId('editor-save').disabled = readingIcon;
+  paintEditorIcon();
   editorError();
 }
 
@@ -314,6 +323,11 @@ async function openEditor(entry) {
   file.value = entry?.file ?? '';
   file.title = file.value;
   appName.value = entry?.name ?? '';
+  draftIcon = entry?.customIcon ?? null;
+  readingIcon = false;
+  iconFile.value = '';
+  chooseIcon.disabled = false;
+  paintEditorIcon();
   byId('installed-section').hidden = !!entry;
   installed.replaceChildren(new Option('Loading installed apps…', ''));
   installed.disabled = true;
@@ -355,13 +369,82 @@ byId('browse').addEventListener('click', async () => {
   }
 });
 
+function paintEditorIcon() {
+  const sameFile = editEntry?.file === file.value;
+  iconPreview.replaceChildren();
+  iconPreview.classList.remove('app-icon-fallback');
+  paintIcon(iconPreview, {
+    name: appName.value.trim() || 'App',
+    target: file.value,
+    icon: draftIcon || (sameFile ? editEntry.defaultIcon : ''),
+  });
+  resetIcon.disabled = !draftIcon || readingIcon;
+}
+
+async function readIcon(imageFile) {
+  if (imageFile.size > 8 * 1024 * 1024) throw new Error('Choose an image up to 8 MB.');
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(imageFile);
+  } catch {
+    throw new Error('Choose a PNG, JPG, WebP, or ICO image.');
+  }
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 96;
+    const scale = 96 / Math.max(bitmap.width, bitmap.height);
+    const width = bitmap.width * scale;
+    const height = bitmap.height * scale;
+    canvas.getContext('2d').drawImage(bitmap, (96 - width) / 2, (96 - height) / 2, width, height);
+    return canvas.toDataURL('image/png');
+  } finally {
+    bitmap.close();
+  }
+}
+
+appName.addEventListener('input', paintEditorIcon);
+chooseIcon.addEventListener('click', () => iconFile.click());
+iconFile.addEventListener('change', async () => {
+  const imageFile = iconFile.files[0];
+  if (!imageFile) return;
+  const token = editorToken;
+  iconFile.value = '';
+  readingIcon = true;
+  chooseIcon.disabled = true;
+  resetIcon.disabled = true;
+  byId('editor-save').disabled = true;
+  editorError();
+  try {
+    const image = await readIcon(imageFile);
+    if (editor.open && token === editorToken) draftIcon = image;
+  } catch (error) {
+    if (editor.open && token === editorToken) editorError(message(error));
+  } finally {
+    if (editor.open && token === editorToken) {
+      readingIcon = false;
+      chooseIcon.disabled = false;
+      byId('editor-save').disabled = !file.value;
+      paintEditorIcon();
+    }
+  }
+});
+resetIcon.addEventListener('click', () => {
+  draftIcon = null;
+  paintEditorIcon();
+  editorError();
+  chooseIcon.focus();
+});
+
 byId('editor-form').addEventListener('submit', async (event) => {
   event.preventDefault();
+  if (readingIcon) return;
   byId('editor-save').disabled = true;
   const token = editorToken;
   const editing = !!editEntry;
   try {
-    const state = await api.saveApp({ id: editEntry?.id, name: appName.value, file: file.value });
+    const state = await api.saveApp({
+      id: editEntry?.id, name: appName.value, file: file.value, customIcon: draftIcon,
+    });
     entries = state.entries;
     if (!editing) {
       search.value = '';
@@ -390,6 +473,7 @@ function setPage(name) {
   hideMenu();
   byId('panel').hidden = name === 'wheel';
   byId('wheel').hidden = name !== 'wheel';
+  api.setWheelMode(name === 'wheel').catch((error) => showNotice(message(error)));
   for (const page of ['library', 'appearance']) {
     const active = name === page;
     byId(page).hidden = !active;
@@ -406,6 +490,7 @@ function paintAppearance() {
   root.style.setProperty('--accent', settings.accent);
   root.style.setProperty('--idle-opacity', settings.opacity / 100);
   root.dataset.hoverOpacity = String(settings.hoverOpacity);
+  root.dataset.hoverSpeed = settings.hoverSpeed;
   byId('hover-opacity').checked = settings.hoverOpacity;
   const rgb = settings.accent.match(/[a-f0-9]{2}/gi).map((value) => {
     const channel = parseInt(value, 16) / 255;
@@ -423,6 +508,8 @@ function paintAppearance() {
   byId('custom-color').value = settings.accent;
   byId('opacity').value = settings.opacity;
   byId('opacity-value').value = settings.opacity + '%';
+  byId('wheel-size').value = settings.wheelSize;
+  byId('wheel-size-value').value = settings.wheelSize + ' px';
 }
 
 async function changeAppearance(patch) {
@@ -451,6 +538,8 @@ byId('custom-color').addEventListener('change', (event) => changeAppearance({ ac
 byId('opacity').addEventListener('input', (event) => { byId('opacity-value').value = event.target.value + '%'; });
 byId('opacity').addEventListener('change', (event) => changeAppearance({ opacity: Number(event.target.value) }));
 byId('hover-opacity').addEventListener('change', (event) => changeAppearance({ hoverOpacity: event.target.checked }));
+byId('wheel-size').addEventListener('input', (event) => { byId('wheel-size-value').value = event.target.value + ' px'; });
+byId('wheel-size').addEventListener('change', (event) => changeAppearance({ wheelSize: Number(event.target.value) }));
 byId('library-nav').addEventListener('click', () => setPage('library'));
 byId('appearance-nav').addEventListener('click', () => setPage('appearance'));
 byId('add-app').addEventListener('click', () => openEditor());
