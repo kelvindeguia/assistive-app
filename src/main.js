@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { promisify } = require('node:util');
+const { setTimeout: delay } = require('node:timers/promises');
 
 const exec = promisify(execFile);
 const isWindows = process.platform === 'win32';
@@ -20,6 +21,10 @@ const wheelMargin = 12;
 const managementSize = { width: 428, height: 520 };
 const icons = new Map();
 const busy = new Set();
+const systemActions = new Set([
+  'screenshot', 'record', 'lock', 'volume-up', 'volume-down', 'mute', 'play-pause', 'next-track',
+]);
+let capturePending = false;
 let panel;
 let configPath;
 let config;
@@ -60,6 +65,27 @@ function makeEntry(file, label, id = randomUUID()) {
   const name = typeof label === 'string' ? label.trim() : '';
   if (name.length > 60) throw new Error('Use a name of up to 60 characters.');
   return { id, name: name || path.basename(file, path.extname(file)), file, target };
+}
+
+function websiteURL(value) {
+  let parsed;
+  try {
+    const address = value.trim();
+    parsed = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(address) ? address : 'https://' + address);
+  } catch {
+    throw new Error('Enter a valid website address.');
+  }
+  if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.href.length > 2048) {
+    throw new Error('Enter an HTTP or HTTPS website address without sign-in details.');
+  }
+  return parsed;
+}
+
+function makeWebsiteEntry(value, label, id = randomUUID()) {
+  const address = websiteURL(value);
+  const name = typeof label === 'string' ? label.trim() : '';
+  if (name.length > 60) throw new Error('Use a name of up to 60 characters.');
+  return { id, name: name || address.hostname.slice(0, 60), url: address.href, target: 'website:' + address.href };
 }
 
 function seedEntries() {
@@ -176,7 +202,7 @@ function appIcon(entry) {
 }
 
 async function withIcon(entry) {
-  const defaultIcon = await appIcon(entry);
+  const defaultIcon = entry.url ? '' : await appIcon(entry);
   return { ...entry, defaultIcon, icon: entry.customIcon || defaultIcon };
 }
 
@@ -189,9 +215,9 @@ async function getState() {
 }
 
 function checkDuplicate(entry) {
-  if (config.entries.some((saved) => saved.id !== entry.id && saved.target.toLowerCase() === entry.target.toLowerCase())) {
-    throw new Error('This app is already in Quick Apps.');
-  }
+  const duplicate = config.entries.some((saved) => saved.id !== entry.id &&
+    (entry.url ? saved.url === entry.url : !saved.url && saved.target.toLowerCase() === entry.target.toLowerCase()));
+  if (duplicate) throw new Error(entry.url ? 'This website is already in Quick Apps.' : 'This app is already in Quick Apps.');
 }
 
 async function listShortcuts(directory) {
@@ -278,6 +304,30 @@ function makeRegisteredEntry(appId, name, existing) {
   };
 }
 
+async function quickAction(action) {
+  if (!systemActions.has(action)) throw new Error('Unknown quick action.');
+  if (!isWindows) throw new Error('Quick actions are available on Windows.');
+  if (action !== 'record' && action !== 'screenshot') {
+    await windowCommand('quick-action', action);
+    return;
+  }
+  if (capturePending) return;
+  capturePending = true;
+  try {
+    panel.minimize();
+    // Let Windows remove the wheel from the desktop before opening the capture overlay.
+    await delay(200);
+    const windowsBuild = Number(process.getSystemVersion().split('.')[2]);
+    const shortcut = action === 'record' && windowsBuild < 22000 ? 'game-bar' : action;
+    await windowCommand('quick-action', shortcut);
+  } catch (error) {
+    if (!panel.isDestroyed()) panel.restore();
+    throw error;
+  } finally {
+    capturePending = false;
+  }
+}
+
 function registerHandlers() {
   function handle(channel, callback) {
     ipcMain.handle(channel, (event, ...args) => {
@@ -306,12 +356,17 @@ function registerHandlers() {
     });
     return result.canceled ? null : withIcon(makeEntry(result.filePaths[0]));
   });
-  handle('apps:save', async ({ id, name, file, appId, customIcon }) => {
+  handle('apps:save', async ({ id, name, file, appId, url, customIcon }) => {
     const existing = config.entries.find((entry) => entry.id === id);
     if (id && !existing) throw new Error('This app has already been removed.');
-    const entry = typeof appId === 'string'
-      ? makeRegisteredEntry(appId, name, existing)
-      : makeEntry(file, name, existing?.id);
+    let entry;
+    if (url !== undefined) {
+      entry = makeWebsiteEntry(url, name, existing?.id);
+    } else if (typeof appId === 'string') {
+      entry = makeRegisteredEntry(appId, name, existing);
+    } else {
+      entry = makeEntry(file, name, existing?.id);
+    }
     checkDuplicate(entry);
     if (customIcon === undefined && existing?.customIcon) {
       entry.customIcon = existing.customIcon;
@@ -332,9 +387,14 @@ function registerHandlers() {
     return getState();
   });
   handle('apps:action', async (id, action) => {
-    if (!isWindows) throw new Error('Opening and switching apps requires Windows.');
     const entry = config.entries.find((saved) => saved.id === id);
-    if (!entry) throw new Error('This app has been removed.');
+    if (!entry) throw new Error('This item has been removed.');
+    if (entry.url) {
+      if (action !== 'open') throw new Error('Use your browser to close a website tab.');
+      await shell.openExternal(websiteURL(entry.url).href);
+      return 'opened-website';
+    }
+    if (!isWindows) throw new Error('Opening and switching apps requires Windows.');
     if (busy.has(id)) return;
     busy.add(id);
     try {
@@ -358,6 +418,7 @@ function registerHandlers() {
       busy.delete(id);
     }
   });
+  handle('panel:quick-action', quickAction);
   handle('panel:appearance', (candidate) => {
     const settings = normalizePreferences(candidate);
     save({ ...config, settings });

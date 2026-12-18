@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('quickApps', {
   saveApp: (entry) => ipcRenderer.invoke('apps:save', entry),
   removeApp: (id) => ipcRenderer.invoke('apps:remove', id),
   appAction: (id, action) => ipcRenderer.invoke('apps:action', id, action),
+  quickAction: (action) => ipcRenderer.invoke('panel:quick-action', action),
   saveAppearance: (settings) => ipcRenderer.invoke('panel:appearance', settings),
   setWheelMode: (wheel) => ipcRenderer.invoke('panel:mode', wheel),
   minimize: () => ipcRenderer.invoke('panel:minimize'),

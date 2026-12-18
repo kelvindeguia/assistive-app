@@ -571,3 +571,85 @@ button.wheel-slice[aria-expanded="true"] {
   padding-top: 8px;
   border-top: 1px solid var(--line);
 }
+
+.hub-actions .icon-button { width: clamp(23px, 6.35vmin, 35px); }
+.hub-actions #wheel-quick-actions[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.glyph-quick-actions::before {
+  position: absolute;
+  inset: 1px 3px;
+  content: "";
+  background: currentColor;
+  clip-path: polygon(57% 0, 4% 57%, 47% 57%, 40% 100%, 96% 36%, 53% 36%);
+}
+
+.wheel-slice .action-icon {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--accent) 16%, var(--overlay));
+  border-color: color-mix(in srgb, var(--accent) 25%, var(--line));
+}
+.glyph-website {
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+.glyph-website::before, .glyph-website::after { position: absolute; content: ""; }
+.glyph-website::before { inset: -1px 3px; border-inline: 1px solid currentColor; border-radius: 50%; }
+.glyph-website::after { top: calc(50% - .5px); left: 0; right: 0; border-top: 1px solid currentColor; }
+
+.glyph-action-screenshot::before {
+  position: absolute;
+  inset: 1px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  content: "";
+}
+.glyph-action-screenshot::after {
+  position: absolute;
+  inset: 5px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  content: "";
+}
+.glyph-action-record::before {
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: #ef827d;
+  content: "";
+}
+.glyph-action-volume { text-align: right; font-size: 11px; line-height: 16px; font-weight: 700; }
+.glyph-action-volume::before {
+  position: absolute;
+  left: 0;
+  top: 3px;
+  width: 8px;
+  height: 10px;
+  background: currentColor;
+  clip-path: polygon(0 28%, 40% 28%, 100% 0, 100% 100%, 40% 72%, 0 72%);
+  content: "";
+}
+.glyph-action-play::before, .glyph-action-next::before {
+  position: absolute;
+  inset: 3px 7px 3px 1px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  content: "";
+}
+.glyph-action-play::after, .glyph-action-next::after {
+  position: absolute;
+  top: 3px;
+  right: 1px;
+  width: 2px;
+  height: 10px;
+  background: currentColor;
+  content: "";
+}
+.glyph-action-play::after { box-shadow: -3px 0 currentColor; }
+.glyph-action-lock::before, .glyph-action-lock::after { position: absolute; content: ""; }
+.glyph-action-lock::before { inset: 1px 4px 7px; border: 1.5px solid currentColor; border-radius: 5px 5px 0 0; }
+.glyph-action-lock::after { inset: 7px 2px 1px; border-radius: 2px; background: currentColor; }
+
+.picker-footer { flex-wrap: wrap; gap: 5px; }
+.picker-footer .secondary { padding-inline: 9px; }

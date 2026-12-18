@@ -4,7 +4,7 @@ Quick Apps is a draggable, always-on-top app wheel for Windows desktop applicati
 
 ## Install
 
-Run [Quick-Apps-Setup-1.3.0-x64.exe](installers/Quick-Apps-Setup-1.3.0-x64.exe) on a 64-bit Windows PC, then open **Quick Apps** from the Start menu. The installer is unsigned.
+Run [Quick-Apps-Setup-1.4.0-x64.exe](installers/Quick-Apps-Setup-1.4.0-x64.exe) on a 64-bit Windows PC, then open **Quick Apps** from the Start menu. The installer is unsigned.
 
 ## Use
 
@@ -13,6 +13,9 @@ Run [Quick-Apps-Setup-1.3.0-x64.exe](installers/Quick-Apps-Setup-1.3.0-x64.exe) 
 - Select **Appearance** to choose Light or Dark, set an accent color, adjust window opacity, or switch between Liquid glass and Normal.
 - Right-click an app, open **Properties**, and choose an image to replace its icon. **Use default** restores the Windows icon. The custom image is saved with the entry.
 - Use the center controls to add an app, open the searchable app list, or change appearance. The hub arrows show the next or previous group of eight apps.
+- Select **Add app → Add website** to pin a web address to the wheel. Quick Apps opens it in your default browser. Edit the address, name, or icon in **Properties**.
+- Select the lightning button in the hub for screenshots, screen recording, screen lock, volume up or down, mute, play or pause, and next track. Audio controls use Windows system volume and your active media player.
+- Screen capture minimizes the wheel. On Windows 11, select the area in Snipping Tool. On Windows 10, **Screen record** opens Xbox Game Bar, where you can start recording a supported app. Restore Quick Apps from the taskbar when you are done.
 - Drag the grip above **Quick Apps** to move the wheel. The app list and appearance settings are saved per Windows user.
 - In **Appearance**, set **Idle opacity** as low as 20%. Leave **Full opacity on hover** on to restore full visibility while the pointer is over the wheel. Use **Hover animation** to pick Slow, Normal, or Fast. Turn off **Full opacity on hover** to use the same opacity all the time.
 - Use **Wheel size** to set the diameter from 320 to 560 px. The new size applies when you return to the wheel.

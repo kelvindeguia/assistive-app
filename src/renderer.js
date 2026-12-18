@@ -7,6 +7,16 @@ const search = byId('search');
 const wheelSlices = byId('wheel-slices');
 const slotsPerPage = 8;
 const slotAngle = 360 / slotsPerPage;
+const quickActions = [
+  ['screenshot', 'Screenshot', 'screenshot'],
+  ['record', 'Screen record', 'record'],
+  ['volume-up', 'Volume up', 'volume', '+'],
+  ['volume-down', 'Volume down', 'volume', '−'],
+  ['mute', 'Mute or unmute', 'volume', '×'],
+  ['next-track', 'Next track', 'next'],
+  ['play-pause', 'Play or pause', 'play'],
+  ['lock', 'Lock screen', 'lock'],
+];
 const menu = byId('app-menu');
 const editor = byId('editor');
 const picker = byId('app-picker');
@@ -14,6 +24,8 @@ const pickerSearch = byId('picker-search');
 const pickerResults = byId('picker-results');
 const pickerStatus = byId('picker-status');
 const pickerBrowse = byId('picker-browse');
+const pickerWebsite = byId('picker-website');
+const websiteAddress = byId('website-url');
 const file = byId('file');
 const appName = byId('name');
 const iconFile = byId('icon-file');
@@ -25,6 +37,7 @@ const closeItem = menu.querySelector('[data-action="close"]');
 
 let entries = [];
 let wheelPage = 0;
+let showQuickActions = false;
 let settings;
 let runningPaths = null;
 let refreshing = false;
@@ -60,10 +73,14 @@ function paintStatus() {
   for (const row of list.children) {
     const open = runningPaths?.has(row.dataset.target) ?? false;
     const text = row.querySelector('.app-state');
+    if (row.dataset.website) {
+      text.textContent = 'Website';
+      continue;
+    }
     text.textContent = runningPaths === null ? 'Status unavailable' : open ? 'Open' : 'Closed';
     text.classList.toggle('is-open', open);
   }
-  for (const slice of wheelSlices.querySelectorAll('button')) {
+  for (const slice of wheelSlices.querySelectorAll('button[data-target]')) {
     const open = runningPaths?.has(slice.dataset.target) ?? false;
     slice.classList.toggle('is-open', open);
     const name = slice.querySelector('.wheel-name').textContent;
@@ -74,8 +91,8 @@ function paintStatus() {
 
 function renderApps() {
   const query = search.value.trim().toLowerCase();
-  const visible = entries.filter((entry) => entry.name.toLowerCase().includes(query));
-  byId('app-count').textContent = entries.length === 1 ? '1 saved app' : entries.length + ' saved apps';
+  const visible = entries.filter((entry) => entry.name.toLowerCase().includes(query) || entry.url?.toLowerCase().includes(query));
+  byId('app-count').textContent = entries.length === 1 ? '1 saved item' : entries.length + ' saved items';
   list.replaceChildren();
   for (const entry of visible) {
     const row = byId('app-template').content.firstElementChild.cloneNode(true);
@@ -83,6 +100,7 @@ function renderApps() {
     const more = row.querySelector('.app-more');
     const icon = row.querySelector('.app-icon');
     row.dataset.target = entry.target.toLowerCase();
+    if (entry.url) row.dataset.website = 'true';
     row.querySelector('.app-name').textContent = entry.name;
     launch.title = entry.name;
     launch.addEventListener('click', () => runAction(entry, 'open'));
@@ -109,12 +127,18 @@ function renderApps() {
   byId('empty-title').textContent = filtered ? 'No matching apps' : 'Add your first app';
   byId('empty-description').textContent = filtered
     ? 'Try a different app name.'
-    : 'Pick an installed app or browse for an executable.';
+    : 'Pin an app or website to the wheel.';
   paintStatus();
 }
 
 function paintIcon(icon, entry) {
   function showFallback() {
+    if (entry.url !== undefined) {
+      const globe = document.createElement('span');
+      globe.className = 'glyph glyph-website';
+      icon.replaceChildren(globe);
+      return;
+    }
     const seed = Array.from(entry.target).reduce((hue, character) =>
       (hue * 31 + character.codePointAt(0)) % 360, 0);
     icon.classList.add('app-icon-fallback');
@@ -155,26 +179,68 @@ function sliceShape(index) {
   return 'polygon(' + [...outer, ...inner].map(([x, y]) => x.toFixed(2) + '% ' + y.toFixed(2) + '%').join(', ') + ')';
 }
 
+function wheelSlice(index, interactive) {
+  const slice = document.createElement(interactive ? 'button' : 'div');
+  const content = document.createElement('span');
+  const [x, y] = wheelPoint((index + 0.5) * slotAngle, 33);
+  slice.className = 'wheel-slice';
+  slice.style.clipPath = sliceShape(index);
+  slice.style.setProperty('--slice-x', x + '%');
+  slice.style.setProperty('--slice-y', y + '%');
+  content.className = 'wheel-slice-content';
+  slice.append(content);
+  if (interactive) slice.type = 'button';
+  return { slice, content };
+}
+
+function renderActionSlices() {
+  for (const [index, [action, label, symbol, marker]] of quickActions.entries()) {
+    const { slice, content } = wheelSlice(index, true);
+    const icon = document.createElement('span');
+    const glyph = document.createElement('span');
+    const name = document.createElement('span');
+    icon.className = 'app-icon action-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    glyph.className = 'glyph glyph-action-' + symbol;
+    if (marker) glyph.textContent = marker;
+    icon.append(glyph);
+    name.className = 'wheel-name';
+    name.textContent = label;
+    content.append(icon, name);
+    slice.title = label;
+    slice.addEventListener('click', async () => {
+      try {
+        await api.quickAction(action);
+      } catch (error) {
+        showNotice(message(error));
+      }
+    });
+    wheelSlices.append(slice);
+  }
+}
+
 function renderWheel() {
+  const toggle = byId('wheel-quick-actions');
+  toggle.setAttribute('aria-pressed', String(showQuickActions));
+  toggle.title = showQuickActions ? 'Back to pinned items' : 'Quick actions';
+  byId('wheel-title').textContent = showQuickActions ? 'Quick Actions' : 'Quick Apps';
+  wheelSlices.setAttribute('aria-label', showQuickActions ? 'Quick actions' : 'Pinned apps and websites');
+  wheelSlices.replaceChildren();
+  if (showQuickActions) {
+    byId('wheel-pages').hidden = true;
+    renderActionSlices();
+    return;
+  }
+
   const pages = Math.max(1, Math.ceil(entries.length / slotsPerPage));
   wheelPage = Math.min(wheelPage, pages - 1);
   byId('wheel-pages').hidden = pages === 1;
   byId('wheel-previous').disabled = wheelPage === 0;
   byId('wheel-next').disabled = wheelPage === pages - 1;
   byId('wheel-page').textContent = (wheelPage + 1) + ' / ' + pages;
-  wheelSlices.replaceChildren();
-
   for (let index = 0; index < slotsPerPage; index++) {
     const entry = entries[wheelPage * slotsPerPage + index];
-    const slice = document.createElement(entry ? 'button' : 'div');
-    const content = document.createElement('span');
-    const [x, y] = wheelPoint((index + 0.5) * slotAngle, 33);
-    slice.className = 'wheel-slice';
-    slice.style.clipPath = sliceShape(index);
-    slice.style.setProperty('--slice-x', x + '%');
-    slice.style.setProperty('--slice-y', y + '%');
-    content.className = 'wheel-slice-content';
-    slice.append(content);
+    const { slice, content } = wheelSlice(index, !!entry);
     if (entry) {
       const icon = document.createElement('span');
       const name = document.createElement('span');
@@ -183,7 +249,6 @@ function renderWheel() {
       name.textContent = entry.name;
       paintIcon(icon, entry);
       content.append(icon, name);
-      slice.type = 'button';
       slice.dataset.target = entry.target.toLowerCase();
       slice.title = entry.name + ' · Right-click for actions';
       slice.setAttribute('aria-haspopup', 'menu');
@@ -238,7 +303,8 @@ async function runAction(entry, action) {
 
 function updateMenu() {
   const open = isOpen(menuEntry);
-  byId('open-label').textContent = open ? 'Switch to opened app' : 'Open app';
+  byId('open-label').textContent = menuEntry.url ? 'Open website' : open ? 'Switch to opened app' : 'Open app';
+  closeItem.hidden = !!menuEntry.url;
   closeItem.disabled = !open && runningPaths !== null;
 }
 
@@ -315,8 +381,16 @@ function editorError(text = '') {
 
 function selectApp(app, replaceName) {
   selectedApp = app;
-  file.value = app.file || 'Windows Start menu';
-  file.title = app.file || app.appId;
+  const website = typeof app.url === 'string';
+  byId('editor-source').hidden = website;
+  byId('editor-website').hidden = !website;
+  byId('editor-icon-label').textContent = website ? 'Website icon' : 'App icon';
+  websiteAddress.value = app.url || '';
+  websiteAddress.required = website;
+  appName.required = !website;
+  appName.placeholder = website ? 'Use the website name' : '';
+  file.value = website ? '' : app.file || 'Windows Start menu';
+  file.title = app.file || app.appId || '';
   if (replaceName || !appName.value.trim()) appName.value = app.name.slice(0, 60);
   byId('editor-save').disabled = readingIcon;
   paintEditorIcon();
@@ -326,15 +400,17 @@ function selectApp(app, replaceName) {
 function openEditor(entry, newApp) {
   editEntry = entry;
   ++editorToken;
-  byId('editor-title').textContent = entry ? 'Properties' : 'Add app';
-  byId('editor-save').textContent = entry ? 'Save changes' : 'Add app';
+  const website = typeof (entry || newApp).url === 'string';
+  const addLabel = website ? 'Add website' : 'Add app';
+  byId('editor-title').textContent = entry ? 'Properties' : addLabel;
+  byId('editor-save').textContent = entry ? 'Save changes' : addLabel;
   draftIcon = entry?.customIcon ?? null;
   readingIcon = false;
   iconFile.value = '';
   chooseIcon.disabled = false;
   selectApp(entry || newApp, true);
   editor.showModal();
-  (entry ? appName : byId('editor-save')).focus();
+  (website ? websiteAddress : entry ? appName : byId('editor-save')).focus();
 }
 
 function renderPicker() {
@@ -371,6 +447,7 @@ function renderPicker() {
 
 async function openPicker() {
   const token = ++pickerToken;
+  pickerWebsite.disabled = false;
   pickerApps = [];
   pickerBusy = false;
   pickerSearch.value = '';
@@ -395,6 +472,7 @@ async function chooseFromPicker(select) {
   const token = pickerToken;
   pickerBusy = true;
   pickerBrowse.disabled = true;
+  pickerWebsite.disabled = true;
   pickerStatus.textContent = 'Loading app details…';
   try {
     const app = await select();
@@ -411,6 +489,7 @@ async function chooseFromPicker(select) {
     if (picker.open && token === pickerToken) {
       pickerBusy = false;
       pickerBrowse.disabled = false;
+      pickerWebsite.disabled = false;
     }
   }
 }
@@ -429,6 +508,10 @@ pickerSearch.addEventListener('keydown', (event) => {
 });
 byId('picker-close').addEventListener('click', () => picker.close());
 pickerBrowse.addEventListener('click', () => chooseFromPicker(() => api.browse()));
+pickerWebsite.addEventListener('click', () => {
+  picker.close();
+  openEditor(null, { name: '', url: '', target: 'website:' });
+});
 
 byId('browse').addEventListener('click', async () => {
   const token = editorToken;
@@ -449,6 +532,7 @@ function paintEditorIcon() {
   paintIcon(iconPreview, {
     name: appName.value.trim() || 'App',
     target: selectedApp.target,
+    url: selectedApp.url,
     icon: draftIcon || selectedApp.defaultIcon || '',
   });
   resetIcon.disabled = !draftIcon || readingIcon;
@@ -518,9 +602,11 @@ byId('editor-form').addEventListener('submit', async (event) => {
     const state = await api.saveApp({
       id: editEntry?.id, name: appName.value, file: selectedApp.file,
       appId: selectedApp.appId, customIcon: draftIcon,
+      url: typeof selectedApp.url === 'string' ? websiteAddress.value : undefined,
     });
     entries = state.entries;
     if (!editing) {
+      showQuickActions = false;
       search.value = '';
       wheelPage = Math.floor((entries.length - 1) / slotsPerPage);
     }
@@ -618,6 +704,11 @@ byId('library-nav').addEventListener('click', () => setPage('library'));
 byId('appearance-nav').addEventListener('click', () => setPage('appearance'));
 byId('add-app').addEventListener('click', openPicker);
 byId('wheel-add').addEventListener('click', openPicker);
+byId('wheel-quick-actions').addEventListener('click', () => {
+  hideMenu();
+  showQuickActions = !showQuickActions;
+  renderWheel();
+});
 byId('wheel-library').addEventListener('click', () => {
   setPage('library');
   search.focus();

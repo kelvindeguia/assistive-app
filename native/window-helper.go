@@ -134,6 +134,9 @@ func (window desktopWindow) matches(target string) bool {
 func run() (any, error) {
 	if len(os.Args) == 3 {
 		switch os.Args[1] {
+		case "quick-action":
+			err := runQuickAction(os.Args[2])
+			return err == nil, err
 		case "icon":
 			return iconFor(os.Args[2])
 		case "launch":
