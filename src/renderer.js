@@ -5,6 +5,13 @@ const byId = (id) => document.getElementById(id);
 const list = byId('app-list');
 const search = byId('search');
 const wheelSlices = byId('wheel-slices');
+const stage = byId('stage');
+const wheel = byId('wheel');
+const idleBall = byId('idle-ball');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const idleDelay = 1400;
+const foldDurations = { fast: 110, normal: 190, slow: 360 };
+const squareSlots = [[50, 17], [83, 17], [83, 50], [83, 83], [50, 83], [17, 83], [17, 50], [17, 17]];
 const slotsPerPage = 8;
 const slotAngle = 360 / slotsPerPage;
 const quickActions = [
@@ -53,6 +60,8 @@ let readingIcon = false;
 let editorToken = 0;
 let appearanceVersion = 0;
 let noticeTimer;
+let idleTimer;
+let collapseTimer;
 
 function message(error) {
   return (error?.message || String(error)).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '');
@@ -62,8 +71,84 @@ function showNotice(text) {
   notice.textContent = text;
   notice.hidden = false;
   clearTimeout(noticeTimer);
-  noticeTimer = setTimeout(() => { notice.hidden = true; }, 4400);
+  noticeTimer = setTimeout(() => {
+    notice.hidden = true;
+    scheduleCollapse();
+  }, 4400);
 }
+
+function foldDuration() {
+  return reducedMotion.matches ? 0 : foldDurations[settings.hoverSpeed] ?? foldDurations.normal;
+}
+
+function setWheelState(state) {
+  stage.dataset.wheelState = state;
+}
+
+function canCollapse() {
+  return settings?.collapseOnIdle && !wheel.hidden && !document.hidden && !wheel.matches(':hover') && !idleBall.matches(':hover') &&
+    menu.hidden && notice.hidden && !picker.open && !editor.open && !stage.querySelector(':focus-visible');
+}
+
+function scheduleCollapse() {
+  clearTimeout(idleTimer);
+  if (stage.dataset.wheelState !== 'expanded' || !canCollapse()) return;
+  idleTimer = setTimeout(() => {
+    if (!canCollapse()) return;
+    setWheelState('closing');
+    idleBall.hidden = false;
+    collapseTimer = setTimeout(async () => {
+      if (!canCollapse()) {
+        expandWheel();
+        return;
+      }
+      setWheelState('ball');
+      wheel.hidden = true;
+      try {
+        if (!await api.setCompactMode(true)) expandWheel();
+      } catch (error) {
+        expandWheel();
+        showNotice(message(error));
+      }
+    }, foldDuration());
+  }, idleDelay);
+}
+
+async function expandWheel(restoreFocus = false) {
+  const state = stage.dataset.wheelState;
+  if (state !== 'closing' && state !== 'ball') return;
+  clearTimeout(collapseTimer);
+  setWheelState('opening');
+  try {
+    if (state === 'ball') await api.setCompactMode(false);
+  } catch (error) {
+    setWheelState('ball');
+    showNotice(message(error));
+    return;
+  }
+  wheel.hidden = false;
+  idleBall.hidden = true;
+  if (restoreFocus) byId('wheel-add').focus();
+  setTimeout(() => {
+    if (stage.dataset.wheelState !== 'opening') return;
+    setWheelState('expanded');
+    scheduleCollapse();
+  }, foldDuration());
+}
+
+stage.addEventListener('pointerenter', () => {
+  clearTimeout(idleTimer);
+  if (stage.dataset.wheelState === 'closing') expandWheel();
+});
+stage.addEventListener('pointerleave', scheduleCollapse);
+wheel.addEventListener('pointerenter', () => clearTimeout(idleTimer));
+wheel.addEventListener('pointerleave', scheduleCollapse);
+stage.addEventListener('focusin', scheduleCollapse);
+stage.addEventListener('focusout', () => queueMicrotask(scheduleCollapse));
+document.addEventListener('visibilitychange', scheduleCollapse);
+idleBall.addEventListener('pointerenter', (event) => { if (event.pointerType !== 'touch') expandWheel(); });
+idleBall.addEventListener('click', (event) => expandWheel(event.detail === 0));
+for (const dialog of [editor, picker]) dialog.addEventListener('close', scheduleCollapse);
 
 function isOpen(entry) {
   return runningPaths?.has(entry.target.toLowerCase()) ?? false;
@@ -176,15 +261,36 @@ function sliceShape(index) {
     outer.push(wheelPoint(angle, 47));
     inner.unshift(wheelPoint(angle, 19));
   }
-  return 'polygon(' + [...outer, ...inner].map(([x, y]) => x.toFixed(2) + '% ' + y.toFixed(2) + '%').join(', ') + ')';
+  return polygon([...outer, ...inner]);
+}
+
+function polygon(points) {
+  return 'polygon(' + points.map(([x, y]) => x.toFixed(2) + '% ' + y.toFixed(2) + '%').join(', ') + ')';
+}
+
+function petalShape(angle) {
+  const points = Array.from({ length: 32 }, (_, step) => {
+    const phase = step * Math.PI / 16;
+    const radial = 32.5 + 16.5 * Math.cos(phase);
+    const tangent = (8 + 3.8 * radial / 33) * Math.sin(phase);
+    const [x, y] = wheelPoint(angle, radial);
+    const [dx, dy] = wheelPoint(angle + 90, tangent);
+    return [x + dx - 50, y + dy - 50];
+  });
+  return polygon(points);
 }
 
 function wheelSlice(index, interactive) {
   const slice = document.createElement(interactive ? 'button' : 'div');
   const content = document.createElement('span');
-  const [x, y] = wheelPoint((index + 0.5) * slotAngle, 33);
+  const angle = (index + 0.5) * slotAngle;
+  const [x, y] = wheelPoint(angle, 33);
+  const [gridX, gridY] = squareSlots[index];
   slice.className = 'wheel-slice';
-  slice.style.clipPath = sliceShape(index);
+  slice.style.setProperty('--slice-shape', sliceShape(index));
+  slice.style.setProperty('--petal-shape', petalShape(angle));
+  slice.style.setProperty('--grid-x', gridX + '%');
+  slice.style.setProperty('--grid-y', gridY + '%');
   slice.style.setProperty('--slice-x', x + '%');
   slice.style.setProperty('--slice-y', y + '%');
   content.className = 'wheel-slice-content';
@@ -331,6 +437,7 @@ function hideMenu(restoreFocus = false) {
   menu.hidden = true;
   menuEntry = undefined;
   menuTrigger = undefined;
+  scheduleCollapse();
 }
 
 menu.addEventListener('click', async (event) => {
@@ -632,7 +739,10 @@ function focusAddButton() {
 function setPage(name) {
   hideMenu();
   byId('panel').hidden = name === 'wheel';
-  byId('wheel').hidden = name !== 'wheel';
+  wheel.hidden = name !== 'wheel';
+  idleBall.hidden = true;
+  clearTimeout(collapseTimer);
+  setWheelState('expanded');
   api.setWheelMode(name === 'wheel').catch((error) => showNotice(message(error)));
   for (const page of ['library', 'appearance']) {
     const active = name === page;
@@ -641,14 +751,18 @@ function setPage(name) {
     if (active) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   }
+  scheduleCollapse();
 }
 
 function paintAppearance() {
   const root = document.documentElement;
   root.dataset.theme = settings.theme;
   root.dataset.material = settings.material;
+  root.dataset.layout = settings.layout ?? 'circle';
+  byId('collapse-on-idle').checked = settings.collapseOnIdle === true;
   root.style.setProperty('--accent', settings.accent);
   root.style.setProperty('--idle-opacity', settings.opacity / 100);
+  root.style.setProperty('--fold-duration', (foldDurations[settings.hoverSpeed] ?? foldDurations.normal) + 'ms');
   root.dataset.hoverOpacity = String(settings.hoverOpacity);
   root.dataset.hoverSpeed = settings.hoverSpeed;
   byId('hover-opacity').checked = settings.hoverOpacity;
@@ -660,7 +774,7 @@ function paintAppearance() {
   root.style.setProperty('--on-accent', luminance > 0.179 ? '#000' : '#fff');
 
   for (const radio of document.querySelectorAll('input[type="radio"]')) {
-    radio.checked = settings[radio.name] === radio.value;
+    radio.checked = (settings[radio.name] ?? (radio.name === 'layout' ? 'circle' : undefined)) === radio.value;
   }
   for (const button of document.querySelectorAll('.swatch')) {
     button.setAttribute('aria-pressed', String(settings.accent.toLowerCase() === button.dataset.color));
@@ -670,6 +784,7 @@ function paintAppearance() {
   byId('opacity-value').value = settings.opacity + '%';
   byId('wheel-size').value = settings.wheelSize;
   byId('wheel-size-value').value = settings.wheelSize + ' px';
+  scheduleCollapse();
 }
 
 async function changeAppearance(patch) {
@@ -700,6 +815,7 @@ byId('opacity').addEventListener('change', (event) => changeAppearance({ opacity
 byId('hover-opacity').addEventListener('change', (event) => changeAppearance({ hoverOpacity: event.target.checked }));
 byId('wheel-size').addEventListener('input', (event) => { byId('wheel-size-value').value = event.target.value + ' px'; });
 byId('wheel-size').addEventListener('change', (event) => changeAppearance({ wheelSize: Number(event.target.value) }));
+byId('collapse-on-idle').addEventListener('change', (event) => changeAppearance({ collapseOnIdle: event.target.checked }));
 byId('library-nav').addEventListener('click', () => setPage('library'));
 byId('appearance-nav').addEventListener('click', () => setPage('appearance'));
 byId('add-app').addEventListener('click', openPicker);

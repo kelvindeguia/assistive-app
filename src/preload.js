@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('quickApps', {
   appAction: (id, action) => ipcRenderer.invoke('apps:action', id, action),
   quickAction: (action) => ipcRenderer.invoke('panel:quick-action', action),
   saveAppearance: (settings) => ipcRenderer.invoke('panel:appearance', settings),
+  setCompactMode: (compact) => ipcRenderer.invoke('panel:compact', compact),
   setWheelMode: (wheel) => ipcRenderer.invoke('panel:mode', wheel),
   minimize: () => ipcRenderer.invoke('panel:minimize'),
   close: () => ipcRenderer.invoke('panel:close'),

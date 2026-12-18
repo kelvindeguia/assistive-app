@@ -15,9 +15,12 @@ const defaults = {
   hoverOpacity: true,
   hoverSpeed: 'normal',
   wheelSize: 416,
+  layout: 'circle',
+  collapseOnIdle: true,
   material: 'glass',
 };
 const wheelMargin = 12;
+const compactSize = 68;
 const managementSize = { width: 428, height: 520 };
 const icons = new Map();
 const busy = new Set();
@@ -121,15 +124,21 @@ function normalizePreferences(candidate = {}) {
       ? Math.round(Math.min(560, Math.max(320, candidate.wheelSize)))
       : defaults.wheelSize,
     material: ['glass', 'normal'].includes(candidate.material) ? candidate.material : defaults.material,
+    layout: ['circle', 'square', 'flower'].includes(candidate.layout) ? candidate.layout : defaults.layout,
+    collapseOnIdle: typeof candidate.collapseOnIdle === 'boolean' ? candidate.collapseOnIdle : defaults.collapseOnIdle,
   };
 }
 
-function resizePanel(wheel) {
+function resizePanel(mode) {
   const bounds = panel.getBounds();
   const area = screen.getDisplayMatching(bounds).workArea;
   const diameter = config.settings.wheelSize + wheelMargin;
-  const width = Math.min(wheel ? diameter : managementSize.width, area.width);
-  const height = Math.min(wheel ? diameter : managementSize.height, area.height);
+  const size = mode === 'panel' ? managementSize : {
+    width: mode === 'compact' ? compactSize : diameter,
+    height: mode === 'compact' ? compactSize : diameter,
+  };
+  const width = Math.min(size.width, area.width);
+  const height = Math.min(size.height, area.height);
   const x = Math.max(area.x, Math.min(Math.round(bounds.x + (bounds.width - width) / 2), area.x + area.width - width));
   const y = Math.max(area.y, Math.min(Math.round(bounds.y + (bounds.height - height) / 2), area.y + area.height - height));
   panel.setBounds({ x, y, width, height });
@@ -424,7 +433,23 @@ function registerHandlers() {
     save({ ...config, settings });
     return settings;
   });
-  handle('panel:mode', (wheel) => resizePanel(wheel === true));
+  handle('panel:mode', (wheel) => resizePanel(wheel === true ? 'wheel' : 'panel'));
+  handle('panel:compact', (compact) => {
+    if (compact === true) {
+      if (!config.settings.collapseOnIdle || panel.isMinimized()) return false;
+      const bounds = panel.getBounds();
+      const cursor = screen.getCursorScreenPoint();
+      if (config.settings.layout === 'square') {
+        if (cursor.x >= bounds.x && cursor.x < bounds.x + bounds.width &&
+            cursor.y >= bounds.y && cursor.y < bounds.y + bounds.height) return false;
+      } else {
+        const radius = (Math.min(bounds.width, bounds.height) - wheelMargin) / 2;
+        if (Math.hypot(cursor.x - bounds.x - bounds.width / 2, cursor.y - bounds.y - bounds.height / 2) < radius) return false;
+      }
+    }
+    resizePanel(compact === true ? 'compact' : 'wheel');
+    return true;
+  });
   handle('panel:minimize', () => panel.minimize());
   handle('panel:close', () => panel.close());
 }

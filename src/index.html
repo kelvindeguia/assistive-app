@@ -9,7 +9,10 @@
   <script src="./renderer.js" defer></script>
 </head>
 <body>
-  <div class="stage">
+  <div class="stage" id="stage" data-wheel-state="expanded">
+  <button type="button" class="idle-ball" id="idle-ball" aria-label="Expand Quick Apps" title="Expand Quick Apps" hidden>
+    <span class="glyph glyph-grid" aria-hidden="true"></span>
+  </button>
   <section class="wheel" id="wheel" aria-labelledby="wheel-title">
     <div class="wheel-slices" id="wheel-slices" role="group" aria-label="Pinned apps"></div>
     <div class="wheel-hub">
@@ -86,6 +89,14 @@
               <label><input type="radio" name="material" value="normal"><span>Normal</span></label>
             </div>
           </fieldset>
+          <fieldset class="setting layout-setting">
+            <legend>Launcher shape</legend>
+            <div class="layout-options">
+              <label><input type="radio" name="layout" value="circle" checked><span><i class="shape-preview shape-circle" aria-hidden="true"></i>Circle</span></label>
+              <label><input type="radio" name="layout" value="square"><span><i class="shape-preview shape-square" aria-hidden="true"></i>Square</span></label>
+              <label><input type="radio" name="layout" value="flower"><span><i class="shape-preview shape-flower" aria-hidden="true"></i>Flower</span></label>
+            </div>
+          </fieldset>
           <fieldset class="setting">
             <legend>Accent color</legend>
             <div id="colors" class="colors">
@@ -96,6 +107,10 @@
               <button class="swatch amber" type="button" data-color="#f2cf83" title="Amber" aria-label="Amber"></button>
               <label class="custom-color" title="Custom accent color"><input aria-label="Custom accent color" id="custom-color" type="color" value="#84e9bd"></label>
             </div>
+          </fieldset>
+          <fieldset class="setting">
+            <legend>Idle behavior</legend>
+            <label class="hover-toggle"><input type="checkbox" id="collapse-on-idle" checked> Collapse to a ball when idle</label>
           </fieldset>
           <fieldset class="setting">
             <legend>Idle opacity</legend>

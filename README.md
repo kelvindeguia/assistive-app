@@ -4,7 +4,7 @@ Quick Apps is a draggable, always-on-top app wheel for Windows desktop applicati
 
 ## Install
 
-Run [Quick-Apps-Setup-1.4.0-x64.exe](installers/Quick-Apps-Setup-1.4.0-x64.exe) on a 64-bit Windows PC, then open **Quick Apps** from the Start menu. The installer is unsigned.
+Run [Quick-Apps-Setup-1.5.0-x64.exe](installers/Quick-Apps-Setup-1.5.0-x64.exe) on a 64-bit Windows PC, then open **Quick Apps** from the Start menu. The installer is unsigned.
 
 ## Use
 
@@ -17,6 +17,8 @@ Run [Quick-Apps-Setup-1.4.0-x64.exe](installers/Quick-Apps-Setup-1.4.0-x64.exe) 
 - Select the lightning button in the hub for screenshots, screen recording, screen lock, volume up or down, mute, play or pause, and next track. Audio controls use Windows system volume and your active media player.
 - Screen capture minimizes the wheel. On Windows 11, select the area in Snipping Tool. On Windows 10, **Screen record** opens Xbox Game Bar, where you can start recording a supported app. Restore Quick Apps from the taskbar when you are done.
 - Drag the grip above **Quick Apps** to move the wheel. The app list and appearance settings are saved per Windows user.
+- In **Appearance**, choose **Circle**, **Square**, or **Flower** under **Launcher shape**. Each flower petal holds an app, website, or quick action.
+- Leave **Collapse to a ball when idle** enabled to shrink the launcher when the pointer leaves. Hover over the ball to expand it. With the keyboard, focus the ball and press Enter.
 - In **Appearance**, set **Idle opacity** as low as 20%. Leave **Full opacity on hover** on to restore full visibility while the pointer is over the wheel. Use **Hover animation** to pick Slow, Normal, or Fast. Turn off **Full opacity on hover** to use the same opacity all the time.
 - Use **Wheel size** to set the diameter from 320 to 560 px. The new size applies when you return to the wheel.
 
