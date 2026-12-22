@@ -13,6 +13,7 @@
   <button type="button" class="idle-ball" id="idle-ball" aria-label="Expand Quick Apps" title="Expand Quick Apps" hidden>
     <span class="glyph glyph-grid" aria-hidden="true"></span>
   </button>
+  <span class="dock-marker" aria-hidden="true"><span class="glyph glyph-grid"></span></span>
   <section class="wheel" id="wheel" aria-labelledby="wheel-title">
     <div class="wheel-slices" id="wheel-slices" role="group" aria-label="Pinned apps"></div>
     <div class="wheel-hub">
@@ -111,6 +112,13 @@
           <fieldset class="setting">
             <legend>Idle behavior</legend>
             <label class="hover-toggle"><input type="checkbox" id="collapse-on-idle" checked> Collapse to a ball when idle</label>
+            <div class="ball-position" id="ball-position">
+              <span>Ball position</span>
+              <div class="segments" role="group" aria-label="Ball position">
+                <label><input type="radio" name="ballPosition" value="floating" checked><span>Keep position</span></label>
+                <label><input type="radio" name="ballPosition" value="lower-left"><span>Lower left</span></label>
+              </div>
+            </div>
           </fieldset>
           <fieldset class="setting">
             <legend>Idle opacity</legend>

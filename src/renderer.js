@@ -62,6 +62,8 @@ let appearanceVersion = 0;
 let noticeTimer;
 let idleTimer;
 let collapseTimer;
+let nativeHover = false;
+let pointerCheck;
 
 function message(error) {
   return (error?.message || String(error)).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '');
@@ -86,15 +88,31 @@ function setWheelState(state) {
 }
 
 function canCollapse() {
-  return settings?.collapseOnIdle && !wheel.hidden && !document.hidden && !wheel.matches(':hover') && !idleBall.matches(':hover') &&
-    menu.hidden && notice.hidden && !picker.open && !editor.open && !stage.querySelector(':focus-visible');
+  return settings?.collapseOnIdle && !wheel.hidden && !document.hidden && !nativeHover &&
+    !wheel.matches(':hover') && !idleBall.matches(':hover') && menu.hidden && notice.hidden &&
+    !picker.open && !editor.open && !(document.hasFocus() && stage.querySelector(':focus-visible'));
+}
+
+function refreshNativeHover() {
+  if ((!settings?.collapseOnIdle && !settings?.hoverOpacity) || wheel.hidden || document.hidden) {
+    return Promise.resolve(false);
+  }
+  pointerCheck ??= api.isPointerInWheel().then((over) => {
+    if (wheel.hidden || document.hidden || over === nativeHover) return over;
+    nativeHover = over;
+    stage.dataset.nativeHover = String(over);
+    if (over && stage.dataset.wheelState === 'closing') expandWheel();
+    scheduleCollapse();
+    return over;
+  }).catch(() => false).finally(() => { pointerCheck = undefined; });
+  return pointerCheck;
 }
 
 function scheduleCollapse() {
   clearTimeout(idleTimer);
   if (stage.dataset.wheelState !== 'expanded' || !canCollapse()) return;
-  idleTimer = setTimeout(() => {
-    if (!canCollapse()) return;
+  idleTimer = setTimeout(async () => {
+    if (!canCollapse() || await refreshNativeHover() || !canCollapse() || stage.dataset.wheelState !== 'expanded') return;
     setWheelState('closing');
     idleBall.hidden = false;
     collapseTimer = setTimeout(async () => {
@@ -146,6 +164,7 @@ wheel.addEventListener('pointerleave', scheduleCollapse);
 stage.addEventListener('focusin', scheduleCollapse);
 stage.addEventListener('focusout', () => queueMicrotask(scheduleCollapse));
 document.addEventListener('visibilitychange', scheduleCollapse);
+window.addEventListener('blur', scheduleCollapse);
 idleBall.addEventListener('pointerenter', (event) => { if (event.pointerType !== 'touch') expandWheel(); });
 idleBall.addEventListener('click', (event) => expandWheel(event.detail === 0));
 for (const dialog of [editor, picker]) dialog.addEventListener('close', scheduleCollapse);
@@ -742,6 +761,8 @@ function setPage(name) {
   wheel.hidden = name !== 'wheel';
   idleBall.hidden = true;
   clearTimeout(collapseTimer);
+  nativeHover = false;
+  stage.dataset.nativeHover = 'false';
   setWheelState('expanded');
   api.setWheelMode(name === 'wheel').catch((error) => showNotice(message(error)));
   for (const page of ['library', 'appearance']) {
@@ -759,6 +780,9 @@ function paintAppearance() {
   root.dataset.theme = settings.theme;
   root.dataset.material = settings.material;
   root.dataset.layout = settings.layout ?? 'circle';
+  const ballPosition = settings.ballPosition ?? 'floating';
+  root.dataset.ballPosition = settings.collapseOnIdle ? ballPosition : 'floating';
+  byId('ball-position').hidden = !settings.collapseOnIdle;
   byId('collapse-on-idle').checked = settings.collapseOnIdle === true;
   root.style.setProperty('--accent', settings.accent);
   root.style.setProperty('--idle-opacity', settings.opacity / 100);
@@ -774,7 +798,8 @@ function paintAppearance() {
   root.style.setProperty('--on-accent', luminance > 0.179 ? '#000' : '#fff');
 
   for (const radio of document.querySelectorAll('input[type="radio"]')) {
-    radio.checked = (settings[radio.name] ?? (radio.name === 'layout' ? 'circle' : undefined)) === radio.value;
+    const value = radio.name === 'ballPosition' ? ballPosition : settings[radio.name];
+    radio.checked = value === radio.value;
   }
   for (const button of document.querySelectorAll('.swatch')) {
     button.setAttribute('aria-pressed', String(settings.accent.toLowerCase() === button.dataset.color));
@@ -865,6 +890,7 @@ async function start() {
   refreshRunning();
   window.addEventListener('focus', refreshRunning);
   setInterval(() => { if (!document.hidden) refreshRunning(); }, 4500);
+  setInterval(refreshNativeHover, 200);
 }
 
 start().catch((error) => showNotice(message(error)));

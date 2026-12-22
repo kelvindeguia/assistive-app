@@ -317,6 +317,7 @@ dialog::backdrop { background: #060c09a0; }
   transition: opacity var(--fade-out, 180ms) ease-out;
 }
 
+[data-hover-opacity="true"] .stage[data-native-hover="true"],
 [data-hover-opacity="true"] .stage:has(.wheel:hover, .panel:hover, .app-menu:not([hidden]), #editor[open], #app-picker[open], :focus-visible) {
   opacity: 1;
   transition-duration: var(--fade-in, 100ms);
@@ -752,7 +753,7 @@ button.wheel-slice[aria-expanded="true"] {
 }
 [data-layout="flower"] .wheel-name { font-size: clamp(8px, 2.2vmin, 12px); }
 
-.idle-ball {
+.idle-ball, .dock-marker {
   position: absolute;
   z-index: 4;
   top: 50%;
@@ -769,7 +770,27 @@ button.wheel-slice[aria-expanded="true"] {
   box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--accent);
 }
-.idle-ball .glyph { transform: scale(1.22); }
+[data-ball-position="lower-left"] .idle-ball,
+.dock-marker {
+  top: auto;
+  bottom: 7px;
+  left: 7px;
+  transform: none;
+}
+.dock-marker {
+  display: none;
+  pointer-events: none;
+}
+[data-ball-position="lower-left"]:not([data-layout="square"]) .stage:is([data-wheel-state="expanded"], [data-wheel-state="opening"]):has(.wheel:not([hidden])) .dock-marker {
+  display: grid;
+}
+[data-ball-position="lower-left"] .stage:is([data-wheel-state="closing"], [data-wheel-state="opening"]) .wheel {
+  transform-origin: 28px calc(100% - 28px);
+}
+.ball-position { margin-top: 9px; }
+.ball-position > span { display: block; margin-bottom: 4px; color: var(--muted); font-size: 12px; }
+
+.idle-ball .glyph, .dock-marker .glyph { transform: scale(1.22); }
 [data-wheel-state="closing"] .wheel {
   pointer-events: none;
   animation: fold-wheel var(--fold-duration, 190ms) ease-in both;
